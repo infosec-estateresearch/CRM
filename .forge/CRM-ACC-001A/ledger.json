@@ -1,0 +1,243 @@
+{
+  "base": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+  "base_sha": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+  "branch": "forge/CRM-ACC-001A",
+  "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+  "common_dir": "/srv/CRM/main/.git",
+  "counts": {
+    "auditor": 1,
+    "devsecops": 1,
+    "engineer": 3,
+    "tester": 1
+  },
+  "created": "2026-11-30T13:00:36Z",
+  "events": [
+    {
+      "candidate": null,
+      "id": 0,
+      "n": 1,
+      "role": "engineer",
+      "round": 1,
+      "t": "2026-11-30T13:01:14Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/0-engineer.json",
+      "reported": "completed",
+      "role": "engineer",
+      "spawn": 0,
+      "t": "2026-11-30T13:20:40Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": null,
+      "findings": [],
+      "note": "GATE-READY: yes. Engineer exec 1 completed; UNFINISHED: none for WO items; browser parts of A1,A2,A10,A15,A16,A18,A19 written but not run. Suite 830 OK 1 skipped (git file-mode test).",
+      "outcome": "completed",
+      "role": "engineer",
+      "round": 1,
+      "spawn": 0,
+      "t": "2026-11-30T13:20:43Z",
+      "type": "result"
+    },
+    {
+      "candidate": null,
+      "id": 3,
+      "n": 2,
+      "role": "engineer",
+      "round": 2,
+      "t": "2026-11-30T13:32:39Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/3-engineer.json",
+      "reported": "completed",
+      "role": "engineer",
+      "spawn": 3,
+      "t": "2026-11-30T13:38:09Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": null,
+      "findings": [],
+      "note": "GATE-READY: yes. Engineer exec 2 completed (gate-1 fixes: Admin group before delimiter, Opportunity delete hook + removeDisabled, journeys). Suite 832 OK 1 skipped. UNFINISHED: (1) A2 different-host-name step; (2) bulk export for administrators not resolved/cited.",
+      "outcome": "completed",
+      "role": "engineer",
+      "round": 2,
+      "spawn": 3,
+      "t": "2026-11-30T13:38:16Z",
+      "type": "result"
+    },
+    {
+      "candidate": null,
+      "id": 6,
+      "n": 3,
+      "role": "engineer",
+      "round": 3,
+      "t": "2026-11-30T13:38:30Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/6-engineer.json",
+      "reported": "completed",
+      "role": "engineer",
+      "spawn": 6,
+      "t": "2026-11-30T13:48:41Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": null,
+      "findings": [],
+      "note": "GATE-READY: yes. Engineer exec 3 completed; UNFINISHED: none (A2 different-host step and exportDisabled added, unproven until runtime). Suite 839 OK 1 skipped.",
+      "outcome": "completed",
+      "role": "engineer",
+      "round": 3,
+      "spawn": 6,
+      "t": "2026-11-30T13:48:44Z",
+      "type": "result"
+    },
+    {
+      "round": 3,
+      "sha": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "t": "2026-11-30T13:48:47Z",
+      "type": "candidate"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "id": 10,
+      "n": 1,
+      "role": "auditor",
+      "round": 3,
+      "t": "2026-11-30T13:49:39Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "id": 11,
+      "n": 1,
+      "role": "tester",
+      "round": 3,
+      "t": "2026-11-30T13:49:39Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "id": 12,
+      "n": 1,
+      "role": "devsecops",
+      "round": 3,
+      "t": "2026-11-30T13:49:39Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/10-auditor.json",
+      "reported": "pass",
+      "role": "auditor",
+      "spawn": 10,
+      "t": "2026-11-30T14:19:34Z",
+      "type": "dispatched"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/11-tester.json",
+      "reported": "inconclusive",
+      "role": "tester",
+      "spawn": 11,
+      "t": "2026-11-30T14:19:34Z",
+      "type": "dispatched"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/12-devsecops.json",
+      "reported": "pass",
+      "role": "devsecops",
+      "spawn": 12,
+      "t": "2026-11-30T14:19:34Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "findings": [
+        {
+          "key": "rerun-role-update-coverage",
+          "severity": "advisory"
+        },
+        {
+          "key": "preference-default-stored",
+          "severity": "advisory"
+        },
+        {
+          "key": "test-file-layout",
+          "severity": "advisory"
+        }
+      ],
+      "note": "Auditor PASS on 73abcc6b; browser/runtime items not executed",
+      "outcome": "pass",
+      "role": "auditor",
+      "round": 3,
+      "spawn": 10,
+      "t": "2026-11-30T14:19:40Z",
+      "type": "result"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "findings": [
+        {
+          "key": "role-permission-gaps",
+          "severity": "advisory"
+        }
+      ],
+      "note": "Tester INCONCLUSIVE solely for browser/live-runtime; all sandbox criteria pass (839 tests OK 0 skips, PHP class load unskipped, 34/36 mutations caught). Spot-checked: assignmentPermission is 'all' in candidate, equals base; gap is coverage only.",
+      "outcome": "inconclusive",
+      "role": "tester",
+      "round": 3,
+      "spawn": 11,
+      "t": "2026-11-30T14:19:40Z",
+      "type": "result"
+    },
+    {
+      "candidate": "73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c",
+      "findings": [
+        {
+          "key": "export-admin-bypass",
+          "severity": "advisory"
+        }
+      ],
+      "note": "DevSecOps PASS on 73abcc6b; gitleaks clean",
+      "outcome": "pass",
+      "role": "devsecops",
+      "round": 3,
+      "spawn": 12,
+      "t": "2026-11-30T14:19:40Z",
+      "type": "result"
+    },
+    {
+      "note": "Auditor PASS, DevSecOps PASS, Tester INCONCLUSIVE solely for browser/live-runtime on candidate 73abcc6b. Browser and runtime criteria (A1,A2,A10,A15,A16,A18,A19,A13) need operator proof. Gate 1 FAIL items were corrected by Engineer exec 2-3 but no second gate run exists.",
+      "outcome": "ESCALATED",
+      "t": "2026-11-30T14:19:44Z",
+      "type": "close"
+    }
+  ],
+  "git_dir": "/srv/CRM/main/.git/worktrees/CRM-ACC-001A",
+  "host": "docker1",
+  "known_commit": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+  "limit": 4,
+  "outcome": "ESCALATED",
+  "records": "/home/forgev2-pl/.local/state/forgev2/records/3b6369e4f8e78d83/CRM-ACC-001A",
+  "repo": "infosec-estateresearch/crm",
+  "root": "/srv/CRM/main",
+  "round": 3,
+  "scratch": "/srv/CRM/worktrees/.forge-scratch/CRM-ACC-001A",
+  "wo": "CRM-ACC-001A",
+  "worktree": "/srv/CRM/worktrees/CRM-ACC-001A"
+}

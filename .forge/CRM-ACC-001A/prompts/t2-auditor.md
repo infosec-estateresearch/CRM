@@ -1,0 +1,3 @@
+
+## Your role: AUDITOR
+Assigned verification (Work Order section 6): conformance of the candidate to the Work Order and its section 4 delivery boundary; superseded expectations limited to the four listed in section 4 ("Existing behaviour this order supersedes"); no weakened assertion anywhere (compare every changed or removed existing test line against the base; each must be extended or replaced with an equally strict one or be in the superseded list); every changed file inside the scope rows; the items of section 3 (1 to 3, 11 to 16) and criteria A1, A2, A9, A10, A15, A16, A18, A19, A11, A14 checked against the code and tests as far as is possible without a runtime. Verdict PASS or FINDINGS with the candidate commit.
