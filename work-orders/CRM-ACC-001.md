@@ -59,9 +59,8 @@ Two human user types, **Administrator** and **User**, with equivalent ordinary b
     b. Every failure output of the command is redacted of every secret of the run: the general failure text (the Docker command error and the command's own failure handler) as well as the start-failure logs, which at the base cover only the database, database root and administrator secrets. This includes the temporary passwords and second-factor secrets this order introduces (advisories `failure-output-unredacted`, `redact-scope`).
     c. A test drives a start that fails because `compose up` returns non-zero and shows both log ends printed with the secrets replaced (`s2-log-test-weak`).
     d. The command's Docker policy refuses a short `compose` command with its own refusal, and admits for `compose exec` only the flags the command itself issues (`policy-short-compose-indexerror`, `compose-exec-unrestricted`).
-    e. The journey context registers its page listeners once for each page (`ctx-tracker-handlers`).
 
-    The advisory on requests aborted when the page is left (`f4-abort-events`) has not occurred in the operator's full runs and needs no change unless a run shows it.
+    Two advisories need no change at the base. The repeated page listeners of `ctx-tracker-handlers` do not occur: the journey context is built once for each new page, at one place in the runner; if this order builds it more than once on a page, the listeners are still registered once. The advisory on requests aborted when the page is left (`f4-abort-events`) has not occurred in the operator's full runs and needs no change unless a run shows it.
 
 ## 4. Delivery boundary
 
@@ -106,7 +105,7 @@ Only the following existing expectations change. Another existing assertion may 
 | A12 | On the same unchanged candidate commit: Auditor **PASS**, DevSecOps **PASS**, and Tester **PASS**, or **INCONCLUSIVE solely for browser and live-runtime behaviour** with every sandbox-executable criterion passing | ledger |
 | A13 | Operator proof (section 8) passes on that unchanged candidate | Orchestrator report |
 | A14 | Secret scan: 0 findings; no credential, host address, personal, customer or firm data in the change | scan |
-| A20 | The corrections of section 3 item 17: `.login-container` occurs **0** times in `scripts/` and `tests/`; each of b to e has a unit test that fails without it; **0** run secrets appear in the command's output on each forced failure | unit tests, operator report |
+| A20 | The corrections of section 3 item 17: `.login-container` occurs **0** times in `scripts/` and `tests/`; b and d each have a unit test that fails without the correction; the test of c fails when the log printing is removed from that failure path; **0** run secrets appear in the command's output on each forced failure | unit tests, operator report |
 
 The order is complete only when A1 to A20 hold. A closed ledger alone is not acceptance.
 
