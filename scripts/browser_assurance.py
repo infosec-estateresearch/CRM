@@ -16,6 +16,7 @@ the only host paths mounted are the repository (read-only), the run directory an
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -37,15 +38,18 @@ LABEL = "com.docker.compose.project"
 MARKER = ".crm-browser-run"
 RUNNER_IMAGE = ("mcr.microsoft.com/playwright/python:v1.65.1-noble@sha256:"
                 "ce84a3d75a47e81657d2ec2c0a949e6e0ef790abdc32ce6819220a3df987ff9a")
+J1_FAULTS = ("broken-screen", "killed-app")  # these act on a J1 step, so J1 must be selected
 FAULTS = ("broken-screen", "wrong-expectation", "killed-app")
 APP_URL = "http://crm-app"
 PROOF_PATH = "/var/www/html/client/custom/crm-browser-proof.txt"
 PROOF_URL = "/client/custom/crm-browser-proof.txt"
 RUN_TIMEOUT = 38 * 60
-# Flags of `docker run` that are never allowed.
-FORBIDDEN_RUN_FLAGS = ("--privileged", "--cap-add", "--pid", "--ipc", "--uts", "--userns", "--volumes-from",
-                        "--device", "--mount", "--net", "--publish", "-p", "--add-host", "--env-file",
-                        "--cgroupns", "--sysctl", "--security-opt=seccomp", "--security-opt=apparmor")
+# Environment of the runner containers: the only -e values admitted.
+RUN_ENV_OK = ("HOME=/tmp", "PYTHONDONTWRITEBYTECODE=1", "PYTHONPATH=/tmp/pydeps")
+RUN_TMPFS_OK = ("/tmp", "/tmp:exec,size=1g")
+# Run subnets: one /24 per run, second octet 200 to 255 of the 10.x private range (see docs/BUILD.md).
+SUBNET_TRIES = 64
+BRIDGE_ISOLATED = {"com.docker.network.bridge.gateway_mode_ipv4": "isolated"}
 
 
 class RunError(RuntimeError):
@@ -80,6 +84,7 @@ class Policy:
         if verb == "network" and len(args) == 4 and args[1] == "create" and \
                 args[2] == "--label" + "=" + f"{LABEL}={self.project}" and self.own(args[3], "_"):
             return
+
         if verb == "network" and len(args) == 3 and args[1] == "rm" and self.own(args[2], "_"):
             return
         if verb == "volume" and len(args) == 3 and args[1] == "rm" and self.own(args[2], "_"):
@@ -101,33 +106,91 @@ class Policy:
         ok = {"up": ["-d", "--wait"], "down": ["-v", "--remove-orphans", "-t", "5"], "stop": []}
         if sub in ok and all(a in ok[sub] or a in ("crm-app", "crm-db", "5") for a in rest):
             return
+        if sub == "logs" and rest[:3] == ["--no-color", "--tail", "60"] and rest[3:] in (["crm-app"], ["crm-db"]):
+            return
         if sub == "exec" and rest[:1] == ["-T"] and "--privileged" not in rest:
             return
         raise RunError(f"compose {sub} not allowed")
 
     def _run(self, args):
-        for a in args:
-            if any(a == f or a.startswith(f + "=") for f in FORBIDDEN_RUN_FLAGS):
+        """`docker run` is admitted only from this allow-list; every other flag is refused."""
+        uid = f"{os.getuid()}:{os.getgid()}"
+        nets = {self.project + "_egress", self.project + "_crm-net"}
+        seen = {}
+        i, n = 1, len(args)
+
+        def value():
+            nonlocal i
+            if i + 1 >= n:
+                raise RunError("docker run flag without a value")
+            i += 1
+            return args[i]
+
+        while i < n:
+            a = args[i]
+            if a == "--rm":
+                seen["rm"] = True
+            elif a == f"--label={LABEL}={self.project}":
+                seen["label"] = True
+            elif a == "--name":
+                if not self.own(value(), "-"):
+                    raise RunError("container name must carry the project prefix")
+                seen["name"] = True
+            elif a == "--network":
+                if seen.get("network"):
+                    raise RunError("a container joins exactly one network")
+                if value() not in nets:
+                    raise RunError("a container joins only a named network of this run")
+                seen["network"] = True
+            elif a == "--user":
+                if value() != uid:
+                    raise RunError("--user is only the invoking user and group")
+            elif a == "--cap-drop":
+                if value() != "ALL":
+                    raise RunError("--cap-drop must be ALL")
+                seen["cap"] = True
+            elif a == "--security-opt":
+                if value() != "no-new-privileges":
+                    raise RunError("the only security option is no-new-privileges")
+                seen["secopt"] = True
+            elif a == "--read-only":
+                seen["ro"] = True
+            elif a == "--tmpfs":
+                if value() not in RUN_TMPFS_OK:
+                    raise RunError("tmpfs refused")
+            elif a == "--shm-size":
+                if value() != "1g":
+                    raise RunError("shm-size refused")
+            elif a == "-e":
+                if value() not in RUN_ENV_OK:
+                    raise RunError("environment value refused")
+            elif a == "-v":
+                self._mount(value())
+            elif a in self.images:
+                seen["image"] = True
+                break  # the rest is the command run inside the container
+            else:
                 raise RunError(f"docker run flag refused: {a}")
-        if "--rm" not in args or f"--label={LABEL}={self.project}" not in args:
-            raise RunError("docker run needs --rm and this run's project label")
-        i = args.index("--name")
-        if not self.own(args[i + 1], "-"):
-            raise RunError("container name must carry the project prefix")
-        if any(a.startswith("--network=") for a in args):
-            raise RunError("--network is given as a separate argument")
-        for i, a in enumerate(args):
-            if a == "--network" and not self.own(args[i + 1], "_"):
-                raise RunError("a helper container joins only this run's own networks")
-        for j, a in enumerate(args):
-            if a == "-v":
-                src = os.path.realpath(args[j + 1].split(":")[0])
-                if not any(src == ok or src.startswith(ok + os.sep) for ok in self.mounts_ok):
-                    raise RunError(f"mount source refused: {src}")
-                if src == os.path.realpath(self.repo) and not args[j + 1].endswith(":ro"):
-                    raise RunError("the repository is mounted read-only")
-        if not any(a in self.images for a in args):
-            raise RunError("docker run image is not a pinned image")
+            i += 1
+        for key in ("rm", "label", "name", "network", "cap", "secopt", "ro", "image"):
+            if key not in seen:
+                raise RunError(f"docker run lacks required {key}")
+
+    def _mount(self, spec):
+        parts = spec.split(":")
+        if len(parts) not in (2, 3) or (len(parts) == 3 and parts[2] != "ro"):
+            raise RunError("mount form refused")
+        src = os.path.realpath(parts[0])
+        repo, run, out = (os.path.realpath(p) for p in (self.repo, self.run_dir, self.out_dir))
+        if src == repo:
+            if len(parts) != 3:
+                raise RunError("the repository is mounted read-only")
+        elif src == out:
+            pass
+        elif src == run or src.startswith(run + os.sep):
+            pass
+        else:
+            raise RunError(f"mount source refused: {src}")
 
 
 class Docker:
@@ -185,6 +248,7 @@ def compose_document(repo, project, subnet, secrets_):
         },
         "volumes": {"db": {}, "data": {}, "custom": {}, "clientcustom": {}},
         "networks": {"crm-net": {"driver": "bridge", "internal": True,
+                                 "driver_opts": dict(BRIDGE_ISOLATED),
                                  "ipam": {"config": [{"subnet": subnet}]}}},
     }
 
@@ -206,6 +270,10 @@ def check_compose(doc, repo, project):
                 raise RunError(f"{name}: volume type refused")
     if not doc["networks"]["crm-net"].get("internal"):
         raise RunError("the run network must have no external route")
+    if doc["networks"]["crm-net"].get("driver_opts") != BRIDGE_ISOLATED:
+        raise RunError("the run network must give the host no IPv4 address and no route")
+    if doc["networks"]["crm-net"].get("enable_ipv6"):
+        raise RunError("the run network is IPv4 only")
     if doc["name"] != project or not project.startswith(PREFIX):
         raise RunError("project name must carry the crm-browser- prefix")
 
@@ -264,8 +332,51 @@ def step(msg):
     print(f"[browser-assurance] {msg}", file=sys.stderr, flush=True)
 
 
-def pick_subnet():
-    return f"10.{secrets.randbelow(56) + 200}.{secrets.randbelow(256)}.0/24"
+def host_routes(path="/proc/net/route"):
+    """The host's IPv4 route table as networks, default route excluded (read from the host only)."""
+    nets = []
+    with open(path, encoding="ascii") as fh:
+        next(fh, None)
+        for line in fh:
+            f = line.split()
+            if len(f) < 8:
+                continue
+            dest, mask = int(f[1], 16), int(f[7], 16)
+            if mask == 0:
+                continue
+            addr = ipaddress.IPv4Address(int.from_bytes(dest.to_bytes(4, "little"), "big"))
+            netmask = ipaddress.IPv4Address(int.from_bytes(mask.to_bytes(4, "little"), "big"))
+            nets.append(ipaddress.IPv4Network(f"{addr}/{netmask}", strict=False))
+    return nets
+
+
+def routes_overlapping(subnet, routes):
+    net = ipaddress.IPv4Network(subnet)
+    return [str(r) for r in routes if r.overlaps(net)]
+
+
+def pick_subnet(routes=None):
+    """A random /24 (second octet 200 to 255) that no host route (other than default) overlaps."""
+    routes = host_routes() if routes is None else routes
+    for _ in range(SUBNET_TRIES):
+        subnet = f"10.{secrets.randbelow(56) + 200}.{secrets.randbelow(256)}.0/24"
+        if not routes_overlapping(subnet, routes):
+            return subnet
+    raise RunError("no free subnet in the run range (second octet 200 to 255) was found: every candidate overlaps a host route")
+
+
+def check_isolated(subnet, routes=None):
+    """Fail closed: after the stack network exists the host must have no route for its subnet."""
+    found = routes_overlapping(subnet, host_routes() if routes is None else routes)
+    if found:
+        raise RunError(f"the run network does not isolate the host (host routes for {subnet}: {found})")
+
+
+def redact(text, secret_values):
+    for v in secret_values:
+        if v:
+            text = text.replace(v, "[secret]")
+    return text
 
 
 def pinned_images(repo):
@@ -281,6 +392,8 @@ def run_command(args):
     unknown = [j for j in journeys if j not in expectations["journeys"]]
     if unknown:
         raise RunError(f"unknown journeys: {unknown}")
+    if args.fault in J1_FAULTS and "J1" not in journeys:
+        raise RunError(f"fault {args.fault} takes effect in journey J1; select J1 or run another fault")
     out = check_out_dir(args.out)
     project = PREFIX + secrets.token_hex(4)
     run_dir = make_run_dir(project)
@@ -288,6 +401,7 @@ def run_command(args):
     docker = Docker(Policy(project, REPO, run_dir, out, images))
     uid = f"{os.getuid()}:{os.getgid()}"
     containers, networks = [], []
+    fault_applied = set()
     compose = ["compose", "-p", project, "-f", os.path.join(run_dir, "compose.json")]
     failure = None
     started = False
@@ -307,12 +421,18 @@ def run_command(args):
                 json.dump(doc, fh)
             started = True
             step(f"{project}: starting stack on {subnet}")
-            proc = docker(*compose, "up", "-d", "--wait", timeout=1500, check=False)
+            try:
+                proc = docker(*compose, "up", "-d", "--wait", timeout=1500, check=False)
+            except subprocess.TimeoutExpired:
+                _start_logs(docker, compose, sec)
+                raise RunError("stack did not start within its time limit")
             if proc.returncode == 0:
                 break
             if "overlap" not in (proc.stdout or "") or attempt == 4:
-                raise RunError(f"stack did not start: {(proc.stdout or '')[-1500:]}")
+                _start_logs(docker, compose, sec)
+                raise RunError("stack did not start: " + redact((proc.stdout or "")[-1500:], _secret_values(sec)))
             docker(*compose, "down", "-v", "--remove-orphans", "-t", "5")
+        check_isolated(subnet)  # fail closed, before the runner container and any journey
         step("deploying the repository's custom code and release settings")
         app_exec = [*compose, "exec", "-T", "crm-app"]
         docker(*app_exec, "sh", "-ec",
@@ -325,6 +445,7 @@ def run_command(args):
         if args.fault == "broken-screen":
             step("fault broken-screen: client code in this run's own stack only")
             docker(*app_exec, "sh", "-ec", BREAK_SCREEN, timeout=120)
+            fault_applied.add("broken-screen")
         for cmd in ("clear-cache", "rebuild"):
             docker(*app_exec, "su", "-s", "/bin/sh", "www-data", "-c", f"cd /var/www/html && php bin/command {cmd}", timeout=900)
         for name, kind, value in _release_settings():
@@ -360,7 +481,8 @@ def run_command(args):
         step(f"running journeys {journeys} in the runner container")
         stop_watch = threading.Event()
         if args.fault == "killed-app":
-            threading.Thread(target=_kill_app_when_started, args=(docker, compose, out, stop_watch), daemon=True).start()
+            threading.Thread(target=_kill_app_when_started,
+                             args=(docker, compose, out, stop_watch, fault_applied), daemon=True).start()
         proc = docker("run", "--rm", "--name", runner, f"--label={LABEL}={project}", "--network", f"{project}_crm-net",
                       "--user", uid, "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
                       "--tmpfs", "/tmp:exec,size=1g", "--shm-size", "1g", "-e", "HOME=/tmp",
@@ -378,6 +500,7 @@ def run_command(args):
         if proc.returncode != 0:
             failure = "runner reported a failed step or error (exit %d)" % proc.returncode
         _write_manifest(docker, out, accounts, expectations, images, args.fault)
+        failure = failure or fault_not_applied(args.fault, fault_applied, out)
     except (RunError, subprocess.TimeoutExpired, KeyboardInterrupt, OSError, KeyError, ValueError) as err:
         failure = failure or f"{type(err).__name__}: {err}"
     finally:
@@ -396,6 +519,34 @@ def run_command(args):
     return 0
 
 
+def fault_not_applied(fault, applied, out):
+    """A fault run must show its fault was applied (wrong-expectation: the runner says so in results.json)."""
+    if not fault:
+        return None
+    if fault == "wrong-expectation":
+        try:
+            with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+                if json.load(fh).get("fault_applied") == fault:
+                    return None
+        except (OSError, ValueError):
+            pass
+    elif fault in applied:
+        return None
+    return f"fault {fault} was never applied; the run does not count"
+
+
+def _secret_values(sec):
+    return [sec["db"], sec["db_root"], sec["admin"]]
+
+
+def _start_logs(docker, compose, sec):
+    """A start that failed: the end of this run's application and database logs, secrets replaced."""
+    for svc in ("crm-app", "crm-db"):
+        proc = docker(*compose, "logs", "--no-color", "--tail", "60", svc, check=False)
+        print(f"[browser-assurance] end of {svc} log:\n" + redact(proc.stdout or "", _secret_values(sec)),
+              file=sys.stderr, flush=True)
+
+
 def _interrupt(signum, _frame):
     raise KeyboardInterrupt(f"signal {signum}")
 
@@ -412,12 +563,14 @@ BREAK_SCREEN = (
     "&& chown -R www-data:www-data /var/www/html/custom /var/www/html/client/custom")
 
 
-def _kill_app_when_started(docker, compose, out, stop):
-    """killed-app: once the first step has been recorded, stop the application of this run."""
+def _kill_app_when_started(docker, compose, out, stop, applied):
+    """killed-app: once the first step has been recorded, stop the application of this run.
+    The fault counts as applied only if the stop command succeeded."""
     first = os.path.join(out, "J1", "administrator", "create-firm.json")
     while not stop.is_set():
         if os.path.exists(first):
-            docker(*compose, "stop", "crm-app", check=False)
+            if docker(*compose, "stop", "crm-app", check=False).returncode == 0:
+                applied.add("killed-app")
             return
         stop.wait(0.5)
 

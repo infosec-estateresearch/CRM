@@ -138,10 +138,10 @@ def write_json(path, doc):
         fh.write("\n")
 
 
-def run_journeys(cfg, out, accounts, expectations, passwords, admin):
+def run_journeys(cfg, out, accounts, expectations, passwords, admin, results, state):
     from playwright.sync_api import sync_playwright
     base = cfg["base_url"]
-    results = {j: {} for j in cfg["journeys"]}
+    results.update({j: {} for j in cfg["journeys"]})
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         version = browser.version
@@ -170,6 +170,7 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin):
                 results[jid][kind] = {}
                 for step in expectations["journeys"][jid]["steps"]:
                     sid = step["id"]
+                    state["step"] = (jid, kind, sid)  # F-3: the step in progress, named if the run stops
                     try:  # every step starts from a blank page: no earlier screen, form or error carries over
                         page.goto("about:blank")
                     except Exception:
@@ -183,12 +184,24 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin):
                             readback = read_back(admin, entity, rid, stored)
                         except Exception as err:
                             error = f"{type(err).__name__}: {str(err)[:200]}"
+                    if error is None:
+                        try:
+                            journeys.settle(c)  # S-1: judged only after the page is idle
+                        except Exception as err:
+                            error = f"{type(err).__name__}: {str(err)[:200]}"
                     shot = f"{jid}/{kind}/{sid}.png"
                     try:
                         os.makedirs(os.path.join(out, jid, kind), exist_ok=True)
                         page.screenshot(path=os.path.join(out, shot))
                     except Exception:
                         shot = None
+                    # F-4: the library delivers page events only during a browser call; give the page
+                    # a window, then judge with every event, so a late error fails this step.
+                    try:
+                        page.goto("about:blank")
+                        page.wait_for_timeout(300)
+                    except Exception:
+                        pass
                     verdict, reasons = core.judge(step["expect"][kind], observed, readback, rec.events,
                                                   core.declarations_for(step, kind))
                     if error:
@@ -199,9 +212,10 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin):
                                {"step": sid, "events": rec.events, "requests": rec.requests,
                                 "screenshot": shot, "verdict": verdict, "reasons": reasons})
                     log(f"{jid}/{kind}/{sid}: {verdict}")
+                    state["step"] = None
             bctx.close()
         browser.close()
-    return results, version
+    return version
 
 
 def apply_fault(fault, expectations, accounts, journey_ids):
@@ -211,6 +225,8 @@ def apply_fault(fault, expectations, accounts, journey_ids):
         kind = accounts[0]["kind"]
         step["expect"][kind] = "refused" if step["expect"][kind] != "refused" else "performed"
         step["declarations"] = {}
+        return fault
+    return None
 
 
 def main(argv=None):
@@ -226,19 +242,28 @@ def main(argv=None):
             return 2
     accounts = core.load_accounts()
     expectations = core.load_expectations([a["kind"] for a in accounts])
-    apply_fault(cfg.get("fault"), expectations, accounts, cfg["journeys"])
+    applied = apply_fault(cfg.get("fault"), expectations, accounts, cfg["journeys"])
     admin = crm_api.EspoClient(cfg["base_url"], cfg["admin_user"], cfg["admin_password"])
-    results, browser, failure = {}, None, None
+    results, browser, failure, state = {}, None, None, {"step": None}
     try:
         if not early_proof(cfg["base_url"], cfg["proof_url"], cfg["proof_sha256"]):
             raise RuntimeError("target proof failed before sign-in: not this run's stack")
         wait_ready(admin)
         passwords = provision(admin, accounts)
-        results, browser = run_journeys(cfg, args.out, accounts, expectations, passwords, admin)
+        browser = run_journeys(cfg, args.out, accounts, expectations, passwords, admin, results, state)
     except Exception as err:
         failure = f"{type(err).__name__}: {str(err)[:300]}"
+        if state["step"]:  # F-3: name the step and record it as failed in the results and the evidence
+            jid, kind, sid = state["step"]
+            failure += f" (at step {jid}/{kind}/{sid})"
+            rec = {"verdict": "failed", "observed": "error", "reasons": [failure],
+                   "expected": expectations["journeys"][jid]["steps"][[x["id"] for x in expectations["journeys"][jid]["steps"]].index(sid)]["expect"][kind]}
+            results.setdefault(jid, {}).setdefault(kind, {})[sid] = rec
+            write_json(os.path.join(args.out, jid, kind, f"{sid}.json"),
+                       {"step": sid, "events": [], "requests": [], "screenshot": None,
+                        "verdict": "failed", "reasons": [failure]})
         log(f"FAILED: {failure}")
-    write_json(os.path.join(args.out, "results.json"), {"browser": browser, "results": results, "error": failure})
+    write_json(os.path.join(args.out, "results.json"), {"browser": browser, "results": results, "error": failure, "fault_applied": applied})
     bad = [f"{j}/{k}/{s}" for j, pk in results.items() for k, ps in pk.items() for s, r in ps.items() if r["verdict"] != "passed"]
     expected_count = sum(len(expectations["journeys"][j]["steps"]) for j in cfg["journeys"]) * len(accounts)
     done = sum(len(ps) for pk in results.values() for ps in pk.values())

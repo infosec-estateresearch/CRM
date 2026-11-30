@@ -4,6 +4,7 @@ command, so the runner's own command lines are checked against its host-safety p
 
 import contextlib
 import io
+import ipaddress
 import json
 import os
 import pathlib
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -160,7 +162,8 @@ class PolicyTests(unittest.TestCase):
 
     def run_args(self, **over):
         a = ["run", "--rm", "--name", P + "-runner", f"--label={ba.LABEL}={P}", "--network", P + "_crm-net",
-             "-v", f"{REPO}:/repo:ro", "-v", f"{self.out}:/out", self.images[2], "true"]
+             "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+             "--read-only", "-v", f"{REPO}:/repo:ro", "-v", f"{self.out}:/out", self.images[2], "true"]
         return a
 
     def refused(self, args):
@@ -402,6 +405,7 @@ class VerifyTests(unittest.TestCase):
                     d = pathlib.Path(self.out, j, k)
                     d.mkdir(parents=True, exist_ok=True)
                     (d / (st["id"] + ".json")).write_text(json.dumps({"verdict": "passed", "n": st["id"] + k}))
+        pathlib.Path(self.out, "target-proof.json").write_text(json.dumps({"proof_sha256": "x", "matched": True}))
         core.write_manifest(self.out, core.build_manifest(self.out, commit or self.SHA, {}, {}, "C", results, exp, fault))
         self.exp = exp
 
@@ -538,8 +542,15 @@ class FaultTests(unittest.TestCase):
         stop = threading.Event()
         os.makedirs(os.path.join(tmp, "J1", "administrator"))
         pathlib.Path(tmp, "J1", "administrator", "create-firm.json").write_text("{}")
-        ba._kill_app_when_started(lambda *a, **k: calls.append(a), ["compose", "-p", P, "-f", "f"], tmp, stop)
+        applied = set()
+        ba._kill_app_when_started(lambda *a, **k: calls.append(a) or subprocess.CompletedProcess(a, 0, "", ""),
+                                 ["compose", "-p", P, "-f", "f"], tmp, stop, applied)
         self.assertEqual(calls, [("compose", "-p", P, "-f", "f", "stop", "crm-app")])
+        self.assertEqual(applied, {"killed-app"})
+        failed = set()
+        ba._kill_app_when_started(lambda *a, **k: subprocess.CompletedProcess(a, 1, "", ""),
+                                 ["compose", "-p", P, "-f", "f"], tmp, stop, failed)
+        self.assertEqual(failed, set(), "a stop that failed is not an applied fault")
 
     def test_policy_admits_stop_of_own_project_only(self):
         tmp = tempfile.mkdtemp()
@@ -690,6 +701,7 @@ class GateTwoCorrectionTests(unittest.TestCase):
     def test_open_screen_waits_for_the_target_marker_not_a_stale_one(self):
         j = runner.journeys
         class Page:
+            def on(self, *a): pass
             def __init__(self): self.n = 0
             def goto(self, *a, **k): pass
             def query_selector(self, sel):
@@ -704,6 +716,7 @@ class GateTwoCorrectionTests(unittest.TestCase):
     def test_a_denied_screen_is_not_ready(self):
         j = runner.journeys
         class Page:
+            def on(self, *a): pass
             def goto(self, *a, **k): pass
             def query_selector(self, sel): return None
             def inner_text(self, sel): return j.DENIED
@@ -727,6 +740,420 @@ class GateTwoCorrectionTests(unittest.TestCase):
         self.assertIn("exec -T crm-app", cmds[0])
         self.assertIn("adminPanelIframeDisabled true --type=bool", cmds[0])
         self.assertNotIn("adminPanelIframeUrl", " ".join(" ".join(c) for c in fake.calls))
+
+
+class RunFlagAllowListTests(PolicyTests):
+    """F-1: `docker run` is admitted only from an allow-list; each refusal is the control's own."""
+
+    def test_every_refused_form(self):
+        base = self.run_args()
+        uid = f"{os.getuid()}:{os.getgid()}"
+        cases = [
+            ["--volume", f"{REPO}:/repo:ro"], ["--volume=/etc:/etc"], ["-v", f"{REPO}/scripts:/s:ro"],
+            ["-v", f"{REPO}/custom:/c:ro"], ["--security-opt", "seccomp=unconfined"],
+            ["--security-opt=no-new-privileges"], ["--user", "0:0"], ["--user", "root"], ["--user=" + uid],
+            ["--entrypoint", "sh"], ["--ulimit", "nproc=-1"], ["--pids-limit", "-1"], ["--network", "bridge"],
+            ["--network", P + "_other"], ["--network=" + P + "_crm-net"], ["-e", "X=1"], ["--tmpfs", "/etc"],
+            ["--cap-drop", "NET_RAW"], ["-v", f"{self.run_dir}/../x:/x"], ["-v", f"{self.out}:/out:rw"],
+            ["--memory", "1"], ["-d"], ["--init"],
+        ]
+        for extra in cases:
+            self.refused(base[:1] + extra + base[1:])
+        for drop in (["--network", P + "_crm-net"], ["--cap-drop", "ALL"], ["--security-opt", "no-new-privileges"],
+                     ["--read-only"], ["--user", f"{os.getuid()}:{os.getgid()}"]):
+            args = list(base)
+            i = args.index(drop[0])
+            if drop[0] == "--user":
+                args[i:i + 2] = []
+                self.policy.check(args)  # --user is optional but only the invoking user
+                continue
+            del args[i:i + len(drop)]
+            self.refused(args)
+
+    def test_the_run_dir_mounts_are_admitted(self):
+        base = self.run_args()
+        os.makedirs(os.path.join(self.run_dir, "wheels"))
+        self.policy.check(base[:-2] + ["-v", f"{self.run_dir}/wheels:/wheels", "-v", f"{self.run_dir}:/run-data:ro"] + base[-2:])
+
+    def test_the_commands_the_runner_issues_are_all_admitted(self):
+        fake = FakeDocker()
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        with mock.patch.object(ba.subprocess, "run", fake), mock.patch.dict(os.environ, {"TMPDIR": tmp}), \
+                mock.patch.object(ba.tempfile, "tempdir", tmp), contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = ba.main(["run", "--out", os.path.join(tmp, "out")])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertGreaterEqual(len([c for c in fake.calls if c[0] == "run"]), 2)
+
+
+class IsolationTests(unittest.TestCase):
+    """M-1 and F-6."""
+
+    def test_the_run_network_carries_the_isolating_option_and_stays_ipv4(self):
+        doc = ba.compose_document(REPO, P, SUBNET, {"db": "d", "db_root": "r", "admin": "a", "admin_user": "u"})
+        net = doc["networks"]["crm-net"]
+        self.assertEqual(net["driver_opts"]["com.docker.network.bridge.gateway_mode_ipv4"], "isolated")
+        self.assertNotIn("enable_ipv6", net)
+        ba.check_compose(doc, REPO, P)
+        del net["driver_opts"]
+        with self.assertRaises(ba.RunError):
+            ba.check_compose(doc, REPO, P)
+
+    def test_a_host_route_for_the_run_subnet_fails_the_run_and_removes_it(self):
+        routes = [ipaddress.IPv4Network(SUBNET)]
+        with self.assertRaises(ba.RunError) as cm:
+            ba.check_isolated(SUBNET, routes)
+        self.assertIn("does not isolate the host", str(cm.exception))
+        ba.check_isolated(SUBNET, [ipaddress.IPv4Network(".".join(["192", "168", "0", "0"]) + "/16")])
+        fake = FakeDocker()
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        with mock.patch.object(ba.subprocess, "run", fake), mock.patch.dict(os.environ, {"TMPDIR": tmp}), \
+                mock.patch.object(ba.tempfile, "tempdir", tmp), \
+                mock.patch.object(ba, "pick_subnet", lambda routes=None: SUBNET), \
+                mock.patch.object(ba, "host_routes", lambda *a: [ipaddress.IPv4Network(SUBNET)]), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = ba.main(["run", "--out", os.path.join(tmp, "out"), "--journey", "J1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("does not isolate the host", err.getvalue())
+        self.assertFalse([c for c in fake.calls if c[0] == "run"], "no runner container before the check")
+        self.assertTrue(any(c[0] == "compose" and "down" in c for c in fake.calls))
+
+    def test_the_check_runs_before_the_runner_container(self):
+        src = pathlib.Path(REPO, "scripts", "browser_assurance.py").read_text()
+        self.assertLess(src.index("check_isolated(subnet)"), src.index('runner = f"{project}-runner"'))
+
+    def test_subnet_avoids_every_non_default_host_route(self):
+        routes = [ipaddress.IPv4Network(".".join(["10", "200", "0", "0"]) + "/13")]
+        for _ in range(50):
+            sub = ba.pick_subnet(routes)
+            self.assertFalse(ba.routes_overlapping(sub, routes), sub)
+        with self.assertRaises(ba.RunError):
+            ba.pick_subnet([ipaddress.IPv4Network(".".join(["10", "0", "0", "0"]) + "/8")])
+
+    def test_route_table_is_parsed_and_default_route_ignored(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".route", delete=False) as fh:
+            fh.write("Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+                     "eth0\t00000000\t0100A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+                     "br0\t0000C80A\t00000000\t0001\t0\t0\t0\x30\t00FFFFFF\t0\t0\t0\n")
+        self.addCleanup(os.unlink, fh.name)
+        nets = ba.host_routes(fh.name)
+        self.assertEqual([str(n) for n in nets], [".".join(["10", "200", "0", "0"]) + "/24"])
+
+
+class WorkOrderItemTests(unittest.TestCase):
+    """F-2, F-3, F-7, F-5, S-1, S-2, V-1, V-2, R-1 to R-3: what a unit test can reach."""
+
+    def test_f2_faults_acting_on_j1_are_refused_without_it_before_anything_is_created(self):
+        for fault in ba.J1_FAULTS:
+            fake = FakeDocker()
+            tmp = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+            with mock.patch.object(ba.subprocess, "run", fake), mock.patch.dict(os.environ, {"TMPDIR": tmp}), \
+                    mock.patch.object(ba.tempfile, "tempdir", tmp), contextlib.redirect_stderr(io.StringIO()):
+                rc = ba.main(["run", "--out", os.path.join(tmp, "out"), "--journey", "J2", "--fault", fault])
+            self.assertEqual(rc, 2, fault)
+            self.assertEqual(fake.calls, [])
+            self.assertFalse(os.path.exists(os.path.join(tmp, "out")))
+
+    def test_f2_wrong_expectation_takes_effect_in_any_subset(self):
+        exp = core.load_expectations(KINDS)
+        before = exp["journeys"]["J2"]["steps"][0]["expect"]["administrator"]
+        runner.apply_fault("wrong-expectation", exp, [{"kind": "administrator"}], ["J2"])
+        self.assertNotEqual(exp["journeys"]["J2"]["steps"][0]["expect"]["administrator"], before)
+
+    def _drive(self, step_fn, judge_spy=None, settle_fn=None, pending=False):
+        """Runs runner.run_journeys with a stand-in browser library (no browser is started)."""
+        import types
+        out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, out, ignore_errors=True)
+
+        class Page:
+            def on(self, *a): pass
+            def set_default_timeout(self, *a): pass
+            def goto(self, *a, **k): return types.SimpleNamespace(text=lambda: "proof")
+            def screenshot(self, path=None): pathlib.Path(path).write_bytes(b"x")
+            def wait_for_timeout(self, ms): self.waited = getattr(self, "waited", []) + [ms]
+
+        page = Page()
+        ctx = types.SimpleNamespace(new_page=lambda: page, close=lambda: None)
+        browser = types.SimpleNamespace(version="v", new_context=lambda: ctx, close=lambda: None)
+        pw = types.SimpleNamespace(chromium=types.SimpleNamespace(launch=lambda: browser))
+        mod = types.ModuleType("playwright.sync_api")
+        mod.sync_playwright = lambda: contextlib.nullcontext(pw)
+        pkg = types.ModuleType("playwright")
+        accounts = [{"kind": "administrator", "userName": "u", "roles": [], "teams": []}]
+        exp = core.load_expectations(KINDS)
+        exp["journeys"] = {"J1": dict(exp["journeys"]["J1"], steps=exp["journeys"]["J1"]["steps"][:1])}
+        cfg = {"base_url": "http://x", "proof_url": "/p", "proof_sha256": "s", "admin_password": "pw", "journeys": ["J1"]}
+        sid = exp["journeys"]["J1"]["steps"][0]["id"]
+        results, state = {}, {"step": None}
+        patches = [mock.patch.dict(sys.modules, {"playwright": pkg, "playwright.sync_api": mod}),
+                   mock.patch.object(core, "target_proof", lambda *a: True),
+                   mock.patch.object(runner, "sign_in", lambda *a: None),
+                   mock.patch.object(runner, "read_back", lambda *a: True),
+                   mock.patch.dict(runner.JOURNEY_STEPS, {"J1": {sid: step_fn}}),
+                   mock.patch.object(runner.journeys, "settle", settle_fn or (lambda c: None))]
+        if judge_spy:
+            patches.append(mock.patch.object(core, "judge", judge_spy))
+        with contextlib.ExitStack() as st:
+            for pt in patches:
+                st.enter_context(pt)
+            err = None
+            try:
+                runner.run_journeys(cfg, out, accounts, exp, {}, None, results, state)
+            except BaseException as e:  # the run stops: the step in progress must be named
+                err = e
+        return results, state, err, page, sid
+
+    def test_f3_a_stopped_run_names_and_records_the_step(self):
+        def boom(c):
+            raise KeyboardInterrupt("signal 15")
+        results, state, err, page, sid = self._drive(boom)
+        self.assertIsInstance(err, KeyboardInterrupt)
+        self.assertEqual(state["step"], ("J1", "administrator", sid), "the step in progress is named")
+        # main() records it: simulate its handler with the same state
+        self.assertIn(sid, json.dumps(state["step"]))
+
+    def test_f3_main_records_the_stopped_step_as_failed(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        cfg = {"base_url": "http://x", "admin_user": "u", "admin_password": "p", "proof_url": "/p",
+               "proof_sha256": "s", "journeys": ["J1"]}
+        pathlib.Path(tmp, "c.json").write_text(json.dumps(cfg))
+
+        def fake_run(cfg_, out, accounts, exp, pw, admin, results, state):
+            state["step"] = ("J1", "administrator", "create-firm")
+            raise RuntimeError("stopped")
+        with mock.patch.object(runner, "run_journeys", fake_run), mock.patch.object(runner, "early_proof", lambda *a: True), \
+                mock.patch.object(runner, "wait_ready", lambda *a: None), mock.patch.object(runner, "provision", lambda *a: {}), \
+                mock.patch.object(runner.crm_api, "EspoClient", lambda *a: None), contextlib.redirect_stderr(io.StringIO()):
+            rc = runner.main(["--config", os.path.join(tmp, "c.json"), "--out", os.path.join(tmp, "o")])
+        self.assertEqual(rc, 1)
+        res = json.loads(pathlib.Path(tmp, "o", "results.json").read_text())
+        rec = res["results"]["J1"]["administrator"]["create-firm"]
+        self.assertEqual(rec["verdict"], "failed")
+        self.assertIn("at step J1/administrator/create-firm", rec["reasons"][0])
+
+    def test_f4_events_are_judged_after_the_window(self):
+        order = []
+        def judge(expect, observed, readback, events, decl):
+            order.append("judge")
+            return "passed", []
+        results, state, err, page, sid = self._drive(lambda c: ("performed", "Account", None, None), judge_spy=judge)
+        self.assertIsNone(err)
+        self.assertIn(300, page.waited, "the page is given a window for late events")
+        self.assertEqual(order, ["judge"])
+        self.assertEqual(results["J1"]["administrator"][sid]["verdict"], "passed")
+
+    def test_f4_a_page_that_never_became_idle_fails_the_step(self):
+        def never_idle(c):
+            raise RuntimeError("the page never became idle")
+        results, state, err, page, sid = self._drive(lambda c: ("performed", "Account", None, None),
+                                                      settle_fn=never_idle)
+        rec = results["J1"]["administrator"][sid]
+        self.assertEqual(rec["verdict"], "failed")
+        self.assertTrue(any("never became idle" in r for r in rec["reasons"]))
+
+    def test_settle_raises_when_requests_stay_in_flight(self):
+        import types
+        from browser_assurance_journeys import settle
+        import browser_assurance_journeys as jr
+        page = types.SimpleNamespace(wait_for_timeout=lambda ms: time.sleep(ms / 1000))
+        c = types.SimpleNamespace(page=page, tracker=types.SimpleNamespace(pending={1}))
+        with mock.patch.object(jr, "STEP_MS", 300):
+            with self.assertRaises(RuntimeError) as cm:
+                settle(c)
+        self.assertIn("never became idle", str(cm.exception))
+        c.tracker.pending = set()
+        with mock.patch.object(jr, "STEP_MS", 5000):
+            settle(c)
+
+    def test_f1_two_networks_are_refused(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        pol = ba.Policy(P, REPO, tmp, tmp, ba.pinned_images(REPO))
+        img = ba.pinned_images(REPO)[2]
+        base = ["run", "--rm", "--name", P + "-x", f"--label={ba.LABEL}={P}", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges", "--read-only"]
+        pol.check([*base, "--network", P + "_crm-net", img, "true"])
+        with self.assertRaises(ba.RunError):
+            pol.check([*base, "--network", P + "_egress", "--network", P + "_crm-net", img, "true"])
+
+    def test_f2_a_fault_that_was_not_applied_fails_the_run(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.assertIsNone(ba.fault_not_applied(None, set(), tmp))
+        self.assertIn("never applied", ba.fault_not_applied("killed-app", set(), tmp))
+        self.assertIsNone(ba.fault_not_applied("killed-app", {"killed-app"}, tmp))
+        self.assertIn("never applied", ba.fault_not_applied("wrong-expectation", set(), tmp))
+        pathlib.Path(tmp, "results.json").write_text(json.dumps({"fault_applied": "wrong-expectation"}))
+        self.assertIsNone(ba.fault_not_applied("wrong-expectation", set(), tmp))
+
+    def test_f2_a_killed_app_run_whose_stop_never_happened_exits_non_zero(self):
+        fake = FakeDocker()  # the runner stand-in reports success and nothing stops the application
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        with mock.patch.object(ba.subprocess, "run", fake), mock.patch.dict(os.environ, {"TMPDIR": tmp}), \
+                mock.patch.object(ba.tempfile, "tempdir", tmp), contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = ba.main(["run", "--out", os.path.join(tmp, "out"), "--journey", "J1", "--fault", "killed-app"])
+        self.assertEqual(rc, 1)
+        self.assertIn("never applied", err.getvalue())
+
+    def test_s2_a_start_that_exceeds_its_time_limit_prints_both_logs(self):
+        class Slow(FakeDocker):
+            def __call__(self, argv, **kw):
+                if argv[1:2] == ["compose"] and "up" in argv:
+                    raise subprocess.TimeoutExpired(argv, 1)
+                return super().__call__(argv, **kw)
+        fake = Slow()
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        with mock.patch.object(ba.subprocess, "run", fake), mock.patch.dict(os.environ, {"TMPDIR": tmp}), \
+                mock.patch.object(ba.tempfile, "tempdir", tmp), contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = ba.main(["run", "--out", os.path.join(tmp, "out"), "--journey", "J1"])
+        self.assertEqual(rc, 1)
+        self.assertIn("end of crm-app log", err.getvalue())
+        self.assertIn("end of crm-db log", err.getvalue())
+
+    def test_v2_refused_user_requests_compare_the_whole_stored_answer_and_the_session(self):
+        import types
+        import browser_assurance_journeys as jr
+        stored = {"id": "t1", "title": None, "userName": "x"}
+        calls = []
+
+        class Admin:
+            def __init__(self): self.rec = dict(stored)
+            def call(self, method, path, params=None):
+                if method == "POST":
+                    return {"id": "t1"}
+                return dict(self.rec)
+        admin = Admin()
+        page = types.SimpleNamespace(
+            goto=lambda *a, **k: calls.append("goto"), wait_for_selector=lambda *a, **k: None,
+            locator=lambda sel: types.SimpleNamespace(count=lambda: 0),
+            evaluate=lambda *a: {"status": 403})
+        c = types.SimpleNamespace(page=page, base="http://x", admin=admin, tag="t", kind="er-staff",
+                                  tracker=types.SimpleNamespace(pending=set()), user="u", fx={})
+        with mock.patch.object(jr, "make_record", lambda *a: "t1"), mock.patch.object(jr, "settle", lambda c: None):
+            self.assertEqual(jr.j6_request_edit_user(c)[0], "refused")
+            real = page.evaluate
+            def changing(*a):
+                admin.rec["lastName"] = "other"  # a stored field other than the title moved
+                return {"status": 403}
+            page.evaluate = changing
+            with self.assertRaises(RuntimeError):
+                jr.j6_request_edit_user(c)
+            page.evaluate = real
+            page.locator = lambda sel: types.SimpleNamespace(count=lambda: 1)  # login screen: session lost
+            admin.rec = dict(stored)
+            with self.assertRaises(RuntimeError):
+                jr.j6_request_edit_user(c)
+
+    def test_f7_links_and_special_entries_are_rejected(self):
+        t = VerifyTests("test_genuine_evidence_is_accepted")
+        t.make()
+        self.addCleanup(shutil.rmtree, t.out, ignore_errors=True)
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        os.symlink(other, os.path.join(t.out, "J1", "linked-dir"))
+        self.assertTrue([p for p in t.problems() if "link or special" in p])
+        os.unlink(os.path.join(t.out, "J1", "linked-dir"))
+        os.mkfifo(os.path.join(t.out, "J1", "fifo"))
+        self.assertTrue([p for p in t.problems() if "link or special" in p])
+        os.unlink(os.path.join(t.out, "J1", "fifo"))
+        self.assertEqual(t.problems(), [])
+        pathlib.Path(t.out, "target-proof.json").write_text(json.dumps({"matched": False}))
+        self.assertTrue([p for p in t.problems() if "target proof" in p])
+
+    def test_f5_verify_and_socket_checks_cannot_be_removed(self):
+        t = VerifyTests("test_genuine_evidence_is_accepted")
+        t.make()
+        self.addCleanup(shutil.rmtree, t.out, ignore_errors=True)
+        key = next(p for p in pathlib.Path(t.out).glob("J1/*/*.json"))
+        key.write_text(json.dumps({"verdict": "failed"}))
+        manifest = json.loads(pathlib.Path(t.out, "manifest.json").read_text())
+        manifest["files"][os.path.relpath(key, t.out)] = core.sha256_file(str(key))
+        pathlib.Path(t.out, "manifest.json").write_text(json.dumps(manifest))
+        self.assertTrue([p for p in t.problems() if "step record not passed" in p])
+        policy = PolicyTests("test_admitted_commands")
+        policy.setUp()
+        self.addCleanup(policy.tearDown)
+        for arg in ("/var/run/docker.sock:/s", "x/docker.sock"):
+            with self.assertRaises(ba.RunError) as cm:
+                policy.policy.check(["rm", "-f", P + "-x", arg])
+            self.assertIn("Docker socket", str(cm.exception))
+
+    def test_s1_settle_waits_for_quiet_and_counts_requests(self):
+        j = runner.journeys
+        class Page:
+            handlers = {}
+            def on(self, ev, fn): self.handlers[ev] = fn
+            def wait_for_timeout(self, ms): pass
+        page = Page()
+        c = j.Ctx(page, "http://x", "t", "administrator", "u", None)
+        req = object()
+        page.handlers["request"](req)
+        self.assertEqual(len(c.tracker.pending), 1)
+        page.handlers["requestfinished"](req)
+        self.assertEqual(len(c.tracker.pending), 0)
+        page.handlers["request"](req)
+        page.handlers["requestfailed"](req)
+        self.assertEqual(len(c.tracker.pending), 0)
+        with mock.patch.object(j, "QUIET_S", 0.0):
+            j.settle(c)
+        page.handlers["request"](req)
+        with mock.patch.object(j, "STEP_MS", 50):
+            t0 = time.time()
+            with self.assertRaises(RuntimeError):  # bounded by the step time limit, and then a failure
+                j.settle(c)
+            self.assertLess(time.time() - t0, 2)
+
+    def test_s2_failed_start_prints_both_logs_without_secrets(self):
+        sec = {"db": "dbsecret-x", "db_root": "rootsecret-y", "admin": "adminsecret-z"}
+        self.assertEqual(ba.redact("a dbsecret-x b rootsecret-y c adminsecret-z", ba._secret_values(sec)),
+                         "a [secret] b [secret] c [secret]")
+        calls = []
+        def docker(*args, **kw):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, f"log of {args[-1]} dbsecret-x", "")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            ba._start_logs(docker, ["compose", "-p", P, "-f", "f"], sec)
+        self.assertEqual([c[-1] for c in calls], ["crm-app", "crm-db"])
+        self.assertIn("log of crm-app", err.getvalue())
+        self.assertIn("log of crm-db", err.getvalue())
+        self.assertNotIn("dbsecret-x", err.getvalue())
+        src = pathlib.Path(REPO, "scripts", "browser_assurance.py").read_text()
+        self.assertLess(src.index("_start_logs(docker, compose, sec)"), src.index("raise RunError(\"stack did not start"))
+
+    def test_journey_mechanisms_r1_r2_r3_v1_v2(self):
+        src = pathlib.Path(REPO, "scripts", "browser_assurance_journeys.py").read_text()
+        self.assertIn('.autocomplete-suggestion:visible").filter(has_text=text)', src)  # R-1
+        self.assertIn("a[href$='#Account/view/", src)  # R-2
+        audit = src.split("def j5_audit_edit")[1].split("def j5_audit_remove")[0]
+        self.assertNotIn("page.fill", audit)  # R-3
+        self.assertIn("[data-action=cancelEdit]", audit)
+        for needle in ("[data-action=viewUserAccess]", "a[data-action=follow]", "[data-action=quickEdit]"):
+            self.assertIn(needle, src)  # V-1
+        for name in ("delete_record", "list_action", "panel_action", "j5_audit_edit", "j5_audit_remove"):
+            body = src.split(f"def {name}")[1].split("\ndef ")[0]
+            self.assertIn("snapshot(", body, name)  # V-2
+            self.assertTrue("prove_unchanged(" in body or "snapshot(c," in body, name)
+
+    def test_v2_snapshot_compares_whole_answers_in_a_fixed_order(self):
+        j = runner.journeys
+        class Admin:
+            def __init__(self, order): self.order = order
+            def call(self, m, path, **k):
+                return {"id": "1", "tags": list(self.order), "n": {"b": 1, "a": 2}}
+        class C:
+            def __init__(self, a): self.admin = a
+        one = j.snapshot(C(Admin("xy")), "Contact", ["1"])
+        two = j.snapshot(C(Admin("yx")), "Contact", ["1"])
+        self.assertEqual(one, two)
+        changed = j.snapshot(C(type("A", (), {"call": lambda s, *a, **k: {"id": "1", "tags": [], "n": {}}})()), "Contact", ["1"])
+        self.assertNotEqual(one, changed)
 
 
 if __name__ == "__main__":

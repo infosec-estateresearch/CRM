@@ -21,10 +21,76 @@ REFUSAL = "#notification.alert-danger, .field.has-error, .modal .alert-danger"
 DENIED = "You don't have access to this area"
 
 
+QUIET_S = 0.6  # S-1: no request in flight for this long means the screen has settled
+
+
+class Tracker:
+    """Requests in flight on one page, from the request, requestfinished and requestfailed events."""
+
+    def __init__(self, page):
+        self.pending = set()
+        page.on("request", lambda r: self.pending.add(id(r)))
+        page.on("requestfinished", lambda r: self.pending.discard(id(r)))
+        page.on("requestfailed", lambda r: self.pending.discard(id(r)))
+
+
 class Ctx:
     def __init__(self, page, base, tag, kind, user, admin):
         self.page, self.base, self.tag, self.kind, self.user, self.admin = page, base, tag, kind, user, admin
         self.fx = {}  # fixtures and records of this account kind
+        self.tracker = Tracker(page)
+
+
+def settle(c):
+    """S-1: wait until no request has been in flight for QUIET_S, bounded by the step time limit.
+    A page load state proves nothing once the first document has loaded."""
+    deadline = time.time() + STEP_MS / 1000
+    quiet = None
+    while time.time() < deadline:
+        if c.tracker.pending:
+            quiet = None
+        elif quiet is None:
+            quiet = time.time()
+        elif time.time() - quiet >= QUIET_S:
+            return
+        c.page.wait_for_timeout(100)
+    raise RuntimeError("the page never became idle: requests still in flight at the time bound")
+
+
+def open_menu(c, toggle, holding):
+    """V-1: open a menu and wait until it is shown with an entry this account does have."""
+    c.page.locator(f"{toggle}:visible").first.click(timeout=STEP_MS)
+    c.page.locator(f"{holding}:visible").first.wait_for(state="visible", timeout=STEP_MS)
+
+
+def snapshot(c, entity, ids):
+    """V-2: the whole stored answer of every involved record, read by API, lists in a fixed order."""
+    def norm(v):
+        if isinstance(v, dict):
+            return {k: norm(x) for k, x in sorted(v.items())}
+        if isinstance(v, list):
+            return sorted((norm(x) for x in v), key=lambda x: repr(x))
+        return v
+    snap = {}
+    for rid in ids:
+        snap[f"{entity}/{rid}"] = norm(c.admin.call("GET", f"{entity}/{rid}"))
+        if entity == "Account":
+            snap[f"{entity}/{rid}/contacts"] = norm(c.admin.call("GET", f"{entity}/{rid}/contacts"))
+    return snap
+
+
+def prove_unchanged(c, entity, ids, before):
+    """V-2: after a refusal every involved record is unchanged and the page is usable."""
+    if snapshot(c, entity, ids) != before:
+        raise RuntimeError("a refused step changed a stored record")
+    c.page.goto(f"{c.base}/#{entity}", wait_until="load")
+    c.page.wait_for_selector("tr[data-id]", timeout=STEP_MS)
+    settle(c)
+    c.page.goto(f"{c.base}/#{entity}/view/{ids[0]}", wait_until="load")
+    c.page.wait_for_selector(".detail-button-container", timeout=STEP_MS)
+    settle(c)
+    if c.page.locator(".modal:visible").count():
+        raise RuntimeError("a dialog remains after the refusal")
 
 
 # --- helpers -------------------------------------------------------------------------
@@ -47,8 +113,10 @@ def open_screen(c, route, ready):
     deadline = time.time() + STEP_MS / 1000
     while time.time() < deadline:
         if c.page.query_selector(ready):
+            settle(c)
             return "ready"
         if denied(c.page):
+            settle(c)
             return "denied"
         c.page.wait_for_timeout(250)
     raise RuntimeError(f"neither {ready} nor the access-denied screen appeared on #{route}")
@@ -64,8 +132,10 @@ def click_visible(page, selector):
 
 
 def choose(page, scope, text):
+    """R-1: a used suggestion list stays in the page hidden, so click the VISIBLE suggestion that
+    carries the wanted name."""
     page.fill(f"{scope} input.main-element, {scope} input[type=text]", text)
-    page.click(".autocomplete-suggestion", timeout=STEP_MS)
+    page.locator(".autocomplete-suggestion:visible").filter(has_text=text).first.click(timeout=STEP_MS)
 
 
 def outcome(page, entity, rid=None):
@@ -154,8 +224,11 @@ def list_open(c, entity):
 
 
 def list_search(c, text):
-    c.page.fill("input[data-name=textFilter]", text)
-    c.page.press("input[data-name=textFilter]", "Enter")
+    """Also waits for the search's own response (GET with textFilter), then for the page to settle."""
+    with c.page.expect_response(lambda r: r.request.method == "GET" and "textFilter" in r.url, timeout=STEP_MS):
+        c.page.fill("input[data-name=textFilter]", text)
+        c.page.press("input[data-name=textFilter]", "Enter")
+    settle(c)
 
 
 def link_contact_to_enquiry(c, enquiry_id, contact):
@@ -167,9 +240,12 @@ def link_contact_to_enquiry(c, enquiry_id, contact):
         p.locator(".panel[data-name=contacts] .dropdown-toggle:visible").first.click()
     click_visible(p, sel)
     p.wait_for_selector(".modal tr[data-id]", timeout=STEP_MS)
+    settle(c)
     list_in_dialog = ".modal input[data-name=textFilter]"
-    p.fill(list_in_dialog, contact["name"])
-    p.press(list_in_dialog, "Enter")
+    with p.expect_response(lambda r: r.request.method == "GET" and "textFilter" in r.url, timeout=STEP_MS):
+        p.fill(list_in_dialog, contact["name"])
+        p.press(list_in_dialog, "Enter")
+    settle(c)
     p.check(f".modal tr[data-id='{contact['id']}'] input.record-checkbox", timeout=STEP_MS)
     p.click(".modal button[data-name=select]")
     p.wait_for_selector(f".panel[data-name=contacts] tr[data-id='{contact['id']}']", timeout=STEP_MS)
@@ -343,6 +419,7 @@ def account_tab(c, firm_id):
     state = open_screen(c, f"Account/view/{firm_id}", ".detail-button-container")
     if state == "ready":
         c.page.locator("button[data-tab]").filter(has_text="Account").first.click(timeout=STEP_MS)
+        settle(c)
     return state
 
 
@@ -370,7 +447,7 @@ def j4_branch_parent_screen(c):
     put(c, "Account", f["branch"]["id"], {"parentId": f["firm"]["id"]})
     if open_screen(c, f"Account/view/{f['branch']['id']}", ".detail-button-container") == "denied":
         return "not offered", "Account", f["branch"]["id"], None
-    c.page.wait_for_selector(f".field[data-name=parent] a[data-id='{f['firm']['id']}']", timeout=STEP_MS)
+    c.page.wait_for_selector(f".field[data-name=parent] a[href$='#Account/view/{f['firm']['id']}']", timeout=STEP_MS)
     return "performed", "Account", f["branch"]["id"], {"parentId": f["firm"]["id"]}
 
 
@@ -382,7 +459,9 @@ def j4_branches_panel(c):
     put(c, "Account", f["branch"]["id"], {"parentId": f["firm"]["id"]})
     if account_tab(c, f["firm"]["id"]) == "denied":
         return "not offered", "Account", f["firm"]["id"], None
-    c.page.wait_for_selector(".panel[data-name=contacts]", timeout=STEP_MS)
+    for panel in ("contacts", "opportunities", "documents"):
+        c.page.wait_for_selector(f".panel[data-name={panel}]", timeout=STEP_MS)
+    settle(c)
     if c.page.locator(".panel[data-name=branches]").count():
         return "performed", "Account", f["firm"]["id"], {"id": f["firm"]["id"]}
     return "not offered", "Account", f["firm"]["id"], {"id": f["firm"]["id"]}
@@ -400,17 +479,18 @@ def unchanged_usable(c, entity, rid, stored):
 def delete_record(c, entity, key):
     fixtures(c)
     rec = c.fx[key]
+    before = snapshot(c, entity, [rec["id"]])
     if open_screen(c, f"{entity}/view/{rec['id']}", ".detail-button-container") == "denied":
         return "not offered", entity, rec["id"], {"deleted": False}
     p = c.page
-    if p.locator(".detail-button-container .dropdown-toggle").count():
-        p.locator(".detail-button-container .dropdown-toggle").first.click()
+    open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
     if not offered(p, "[data-action=delete]"):
         return "not offered", entity, rec["id"], {"deleted": False}
     click_visible(p, "[data-action=delete]")
     p.click(".modal [data-name=confirm]")
     observed = outcome_refused(p)
-    unchanged_usable(c, entity, rec["id"], None)
+    if observed == "refused":
+        prove_unchanged(c, entity, [rec["id"]], before)
     return observed, entity, rec["id"], {"deleted": False}
 
 
@@ -438,13 +518,16 @@ def list_selection(c, entity, keys):
 
 
 def list_action(c, entity, keys, action):
-    rid = c.fx[keys[0]]["id"] if c.fx.get(keys[0]) else None
+    fixtures(c)
+    ids = [c.fx[k]["id"] for k in keys]
+    rid = ids[0]
+    before = snapshot(c, entity, ids)
     if list_selection(c, entity, keys) is None:
         return "not offered", entity, rid, {"deleted": False}
     p = c.page
     if not offered(p, ".actions-button"):
         return "not offered", entity, rid, {"deleted": False}
-    click_visible(p, ".actions-button")
+    open_menu(c, ".actions-button", "a[data-action=follow]")  # V-1
     if not offered(p, f"a[data-action={action}]"):
         return "not offered", entity, rid, {"deleted": False}
     click_visible(p, f"a[data-action={action}]")
@@ -452,7 +535,10 @@ def list_action(c, entity, keys, action):
         p.click(".modal [data-name=confirm]")
     else:
         p.click("button[data-action=merge]", timeout=STEP_MS)
-    return refusal_shown(p), entity, rid, {"deleted": False}
+    observed = refusal_shown(p)
+    if observed == "refused":
+        prove_unchanged(c, entity, ids, before)
+    return observed, entity, rid, {"deleted": False}
 
 
 def j5_delete_firm_record(c):
@@ -475,16 +561,23 @@ def panel_action(c, action):
     """The firm's contacts panel: the contact's row menu, then the action; 'not offered' when the
     menu has no such entry. Returns (observed, firm id) with the dialog confirmed."""
     f = c.fx
+    before = snapshot(c, "Contact", [f["contact"]["id"]])
+    firms = snapshot(c, "Account", [f["firm"]["id"], f["firm2"]["id"]])
     if account_tab(c, f["firm"]["id"]) == "denied":
         return "not offered"
     row = panel_row("contacts", f["contact"]["id"])
     c.page.wait_for_selector(row, timeout=STEP_MS)
-    c.page.click(f"{row} .dropdown-toggle")
+    open_menu(c, f"{row} .dropdown-toggle", f"{row} [data-action=quickEdit]")  # V-1
     if not offered(c.page, f"[data-action={action}]"):
         return "not offered"
     click_visible(c.page, f"[data-action={action}]")
     c.page.click(".modal [data-name=confirm]")
-    return refusal_shown(c.page)
+    observed = refusal_shown(c.page)
+    if observed == "refused":
+        if snapshot(c, "Account", [f["firm"]["id"], f["firm2"]["id"]]) != firms:
+            raise RuntimeError("a refused step changed a firm")
+        prove_unchanged(c, "Contact", [f["contact"]["id"]], before)
+    return observed
 
 
 def j5_delete_contact_related(c):
@@ -526,16 +619,25 @@ def audit_record(c):
 
 
 def j5_audit_edit(c):
-    """Identity audit record: Edit and Save. The administrator is offered it and the server refuses."""
+    """Identity audit record: Edit, then Save with nothing changed (the record has no name field).
+    The administrator is offered it and the server refuses; the screen stays in edit mode."""
     fixtures(c)
     rid = audit_record(c)
-    if rid is None or not offered(c.page, ".detail-button-container [data-action=edit]"):
+    if rid is None:
+        return "not offered", "IdentityAudit", rid, None
+    before = snapshot(c, "IdentityAudit", [rid])
+    open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
+    c.page.keyboard.press("Escape")
+    if not offered(c.page, ".detail-button-container [data-action=edit]"):
         return "not offered", "IdentityAudit", rid, None
     click_visible(c.page, ".detail-button-container [data-action=edit]")
-    c.page.fill(".field[data-name=name] input", f"edited {c.tag}")
+    settle(c)
     c.page.click("button[data-action=save]")
     observed = refusal_shown(c.page)
-    unchanged_usable(c, "IdentityAudit", rid, None)
+    if observed == "refused":
+        c.page.locator("[data-action=cancelEdit]:visible").first.click(timeout=STEP_MS)
+        c.page.locator(".detail-button-container [data-action=edit]:visible").first.wait_for(timeout=STEP_MS)
+        prove_unchanged(c, "IdentityAudit", [rid], before)
     return observed, "IdentityAudit", rid, {"id": rid}
 
 
@@ -545,14 +647,15 @@ def j5_audit_remove(c):
     rid = audit_record(c)
     if rid is None:
         return "not offered", "IdentityAudit", rid, None
-    if c.page.locator(".detail-button-container .dropdown-toggle").count():
-        c.page.locator(".detail-button-container .dropdown-toggle").first.click()
+    before = snapshot(c, "IdentityAudit", [rid])
+    open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
     if not offered(c.page, "[data-action=delete]"):
         return "not offered", "IdentityAudit", rid, {"id": rid}
     click_visible(c.page, "[data-action=delete]")
     c.page.click(".modal [data-name=confirm]")
     observed = outcome_refused(c.page)
-    unchanged_usable(c, "IdentityAudit", rid, None)
+    if observed == "refused":
+        prove_unchanged(c, "IdentityAudit", [rid], before)
     return observed, "IdentityAudit", rid, {"id": rid}
 
 
@@ -591,6 +694,16 @@ def user_exists(c, uname):
                                                 "where[0][value]": uname})["list"]
 
 
+def session_usable(c):
+    """The signed-in session's own page still works after the refused request: its home page loads and
+    no access-denied or login screen appears (independent of any access to User screens)."""
+    c.page.goto(c.base + "/#", wait_until="load")
+    c.page.wait_for_selector("#main", timeout=STEP_MS)
+    settle(c)
+    if c.page.locator("#login, .login-container").count():
+        raise RuntimeError("the signed-in session was lost after the refused request")
+
+
 def j6_request_create_user(c):
     uname = f"br-new-{slug(c)}-{c.tag}"
     res = direct_request(c, "POST", "User", {"userName": uname, "lastName": "Created", "type": "regular"})
@@ -598,18 +711,20 @@ def j6_request_create_user(c):
     if res["status"] >= 400:
         if exists:
             raise RuntimeError("a refused request created a user")
+        session_usable(c)
         return "refused", "User", None, None
     return "performed", "User", res.get("id"), {"userName": uname}
 
 
 def j6_request_edit_user(c):
     target = make_record(c, "User", {"userName": f"br-target-{slug(c)}-{c.tag}", "lastName": "Target", "type": "regular"})
+    before = snapshot(c, "User", [target])
     res = direct_request(c, "PUT", f"User/{target}", {"title": "changed"})
-    stored = c.admin.call("GET", f"User/{target}").get("title")
     if res["status"] >= 400:
-        if stored == "changed":
-            raise RuntimeError("a refused request changed a user")
-        return "refused", "User", target, {"title": stored}
+        if snapshot(c, "User", [target]) != before:
+            raise RuntimeError("a refused request changed the stored user")
+        session_usable(c)
+        return "refused", "User", target, {"title": before[f"User/{target}"].get("title")}
     return "performed", "User", target, {"title": "changed"}
 
 

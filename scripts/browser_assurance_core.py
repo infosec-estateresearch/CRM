@@ -156,6 +156,21 @@ def evidence_files(out_dir):
     return sorted(found)
 
 
+def unsafe_entries(out_dir):
+    """Every link, and every entry that is neither a directory nor a regular file (F-7)."""
+    import stat
+    bad = []
+    if os.path.islink(out_dir):
+        bad.append(".")
+    for root, dirs, files in os.walk(out_dir):
+        for name in dirs + files:
+            path = os.path.join(root, name)
+            mode = os.lstat(path).st_mode
+            if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                bad.append(os.path.relpath(path, out_dir))
+    return sorted(bad)
+
+
 def build_manifest(out_dir, commit, images, packages, browser, results, expectations, fault=None):
     """commit is a 40-hex string or None (uncommitted). results: {journey: {kind: {step: record}}}."""
     files = {rel: sha256_file(os.path.join(out_dir, rel)) for rel in evidence_files(out_dir)}
@@ -213,6 +228,14 @@ def verify_evidence(out_dir, commit, expectations, kinds):
         problems.append(f"evidence was made from {manifest.get('commit')!r}, not {commit!r}")
     if manifest.get("fault"):
         problems.append("evidence comes from a fault run")
+    for rel in unsafe_entries(out_dir):
+        problems.append(f"link or special entry: {rel}")
+    try:
+        proof_ok = _load(os.path.join(out_dir, "target-proof.json")).get("matched") is True
+    except (OSError, ValueError):
+        proof_ok = False
+    if not proof_ok:
+        problems.append("the target proof is not recorded as matched")
     recorded = manifest.get("files", {})
     actual = set(evidence_files(out_dir))
     for rel in sorted(set(recorded) - actual):
