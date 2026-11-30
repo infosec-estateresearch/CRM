@@ -12,11 +12,11 @@ BROWSER: yes
 
 | Item | Value |
 |---|---|
-| Version | v0.3 **PREPARED TEXT**, 2026-11-26. **Not approved. Cannot be dispatched:** the base is unbound. Dispatch needs a later version that names the base and its Issue, approved at that exact path and commit |
+| Version | v0.4 **PREPARED TEXT**, 2026-11-30. **Not approved. Cannot be dispatched:** the base is unbound. Dispatch needs a later version that names the base and its Issue, approved at that exact path and commit |
 | Issue | https://github.com/infosec-estateresearch/CRM/issues/95 (package); this order's own Issue is opened when the base is bound |
 | Priority and parent item | P0. CRM-PBI-040 |
 | Product outcome | Staff create contacts against the right firm and group without leaving the form |
-| Direction and decisions | Issue https://github.com/infosec-estateresearch/CRM/issues/91; CRM-D044, CRM-D046; `PROJECT-INITIATION-MANDATE.md`. Decisions CRM-D044 to D054, `docs/IDENTITY.md` and `docs/LOGGING.md` are on pull request 94 until merged |
+| Direction and decisions | Issue https://github.com/infosec-estateresearch/CRM/issues/91; CRM-D044, CRM-D046; `PROJECT-INITIATION-MANDATE.md`; the CRM-BROWSER-001R approval (Issue #102) and the CRM-ACC-001A approval (Issue #108), both of 2026-11-30, which assign the firm branches panel to this order. Decisions CRM-D044 to D054, `docs/IDENTITY.md` and `docs/LOGGING.md` are on `main` (pull request 94, merged 2026-11-26) |
 | Governing FOUNDRY | `maff0000/foundry@39cc45c25aa5305b60f4c4af1557bee8cec0bf20`: `standards/work-order-contract.md`, `standards/secure-engineering.md`, `standards/product-records.md` |
 | Engine | ForgeV2 plugin 0.3.0, `63b6b8ab6c6d3c12d1ef3f0aeabe2ca22fbefb82`, at `/srv/forgev2`, unmodified |
 | Assignment | The Orchestrator (Rogue) dispatches one Project Lead (`forgev2-pl` on DOCKER1). Roles: Engineer, Auditor, Tester, DevSecOps |
@@ -41,12 +41,13 @@ An employee creates a contact, finds or creates the firm and group, and saves, w
 3. A likely duplicate firm or group warns with matches. Two people creating the same firm at once: one succeeds, the other gets the warning.
 4. Validation errors keep entered values; unauthorised actions change nothing and say why; a failed contact save keeps the form and the created firm and group; a concurrent edit shows a conflict.
 5. Native views and metadata first; a view is extended, never copied.
+6. **Firm branches panel (assigned to this order).** The firm screen shows a related panel listing the firm's branches (the firms whose parent it is) for both user types, with enough to tell them apart (name, town, postcode), and a branch opens from it. At the base of CRM-ACC-001A the relationship layout and client definitions of the firm name a `branches` panel and the screen shows none (`CRM-001` acceptance criterion 3 asks for it; the browser expectations declare it `not offered`); the cause is established from the platform reference. An action the server refuses is not offered on the panel, and the identity guards on parent and branch links stay.
 
 ## 4. Delivery boundary
 
 |  |  |
 |---|---|
-| In scope | `custom/Espo/Custom/`, `client/custom/`, `scripts/seed_synthetic.py`, `tests/`, `docs/` |
+| In scope | `custom/Espo/Custom/`, `client/custom/`, `scripts/seed_synthetic.py`, `scripts/browser_assurance*` (journeys for this order), `tests/`, `docs/` |
 | Must not change | `.forge/` of other orders unless the scope row names them, `work-orders/`, root product records, EspoCRM core, the identity and membership guards of earlier orders |
 | Excluded | new entities or permissions; duplicate merging |
 | Dependencies and constraints | no new package, image, third-party or installable extension, or vendored file; custom code at supported EspoCRM extension points only; no secret in the repository |
@@ -56,6 +57,7 @@ An employee creates a contact, finds or creates the firm and group, and saves, w
 Only the following existing expectations change. Another existing assertion may change only where it contradicts a criterion in section 5, and then it is extended or replaced with an equally strict one. Every changed existing test line is listed; the Auditor checks each. Nothing else is removed or weakened:
 
 1. Layout and client definition expectations in unit tests are extended for the new views.
+2. The browser expectation and journey that declare the branches panel `not offered` change to assert that it is shown and lists the branches.
 
 ## 5. Acceptance criteria
 
@@ -70,8 +72,9 @@ Only the following existing expectations change. Another existing assertion may 
 | A7 | On the same unchanged candidate commit: Auditor **PASS**, DevSecOps **PASS**, and Tester **PASS**, or **INCONCLUSIVE solely for browser and live-runtime behaviour** with every sandbox-executable criterion passing | ledger |
 | A8 | Operator proof (section 8) passes on that unchanged candidate | Orchestrator report |
 | A9 | Secret scan: 0 findings; no credential, host address, personal, customer or firm data in the change | scan |
+| A10 | For both user types the firm screen lists **every** branch of the firm in a related panel and a branch opens from it; **0** panel actions are offered that the server refuses; direct requests that the identity guards refuse are still refused with data unchanged | browser run, suite |
 
-The order is complete only when A1 to A9 hold. A closed ledger alone is not acceptance.
+The order is complete only when A1 to A10 hold. A closed ledger alone is not acceptance.
 
 ## 6. Verification by role
 
