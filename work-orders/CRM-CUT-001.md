@@ -41,6 +41,16 @@ Release tooling supports a production target, and promotion of a verified beta-d
 4. Reconciliation explains every difference. Rollback criteria and steps are rehearsed.
 5. The identity start date procedure is defined: consumers already holding beta identifiers are confirmed, test records are dealt with by a recorded decision before that date, and the register starts from it.
 6. A cutover checklist states every prerequisite and owner, including e-mail filing, final source delta, backup, monitoring and sign-off.
+7. **Recovery from a partially applied release** (Product Owner and Architect, 2026-11-30). The transition plan states, for every step of the release and promotion procedure, what is left running when that step fails, and how it is recovered: either the same procedure completes safely when run again, or the previous release and its data are restored from a verified backup taken before the first change. No failure leaves a state that is undocumented or serves users with part of the release applied without that being reported. (Observed on 2026-11-30: a release stopped after restarting on new code, with later settings unapplied and access provisioning not run, Issue #108.)
+
+### Deployment requirements carried from CRM-ACC-001A and CRM-ACC-001AR
+They apply to **any** deployment of that work, beta included, not only to cutover.
+
+- **D1, blocks deployment.** Mass update excludes protected identity relationships and identity status for both user types (CRM-ACC-001B). Identity integrity and auditing are not weakened.
+- **D2.** The roles `ER Staff`, `ER Intake` and `ER Manager` remain after an upgrade, and their holders keep them until the approved deployment moves them to `ER User`.
+- **D3.** An existing account that has saved any preference keeps the stored old value and gets no default Assigned User. The deployment sets the stored value for existing accounts.
+- **D4.** Bulk export of business records is off for administrators as well as Users; other record types, for example User and Team, can still be exported by an administrator. The deployment approval states this.
+- **D5.** Recovery from a partially applied release as in requirement 7, in place before the deployment.
 
 ## 4. Delivery boundary
 
@@ -70,8 +80,9 @@ Only the following existing expectations change. Another existing assertion may 
 | A7 | On the same unchanged candidate commit: Auditor **PASS**, DevSecOps **PASS**, and Tester **PASS**, or **INCONCLUSIVE solely for live-runtime behaviour** with every sandbox-executable criterion passing | ledger |
 | A8 | Operator proof (section 8) passes on that unchanged candidate | Orchestrator report |
 | A9 | Secret scan: 0 findings; no credential, host address, personal, customer or firm data in the change | scan |
+| A10 | A failure forced at each release and promotion step in rehearsal ends in the documented state, and the documented recovery returns a verified complete release: **0** steps without a demonstrated recovery | unit tests, operator report |
 
-The order is complete only when A1 to A9 hold. A closed ledger alone is not acceptance.
+The order is complete only when A1 to A10 hold. A closed ledger alone is not acceptance.
 
 ## 6. Verification by role
 
