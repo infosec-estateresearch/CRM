@@ -1,0 +1,217 @@
+{
+  "base": "f7dd4d2eb79b3bc82308efb0190f377988e81c46",
+  "base_sha": "f7dd4d2eb79b3bc82308efb0190f377988e81c46",
+  "branch": "forge/CRM-BROWSER-001R",
+  "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+  "common_dir": "/srv/CRM/main/.git",
+  "counts": {
+    "auditor": 1,
+    "devsecops": 1,
+    "engineer": 2,
+    "tester": 1
+  },
+  "created": "2026-11-30T09:17:32Z",
+  "events": [
+    {
+      "candidate": null,
+      "id": 0,
+      "n": 1,
+      "role": "engineer",
+      "round": 1,
+      "t": "2026-11-30T09:17:51Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/0-engineer.json",
+      "reported": "completed",
+      "role": "engineer",
+      "spawn": 0,
+      "t": "2026-11-30T09:30:09Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": null,
+      "findings": [],
+      "note": "Execution 1 completed 09:30; UNFINISHED: none claimed (R-1..R-3,S-1,V-1,V-2,S-2,F-3,F-4 only partly unit-tested, need operator G1). Unit suite 803 OK. Gate G1 awaited; no commit.",
+      "outcome": "completed",
+      "role": "engineer",
+      "round": 1,
+      "spawn": 0,
+      "t": "2026-11-30T09:30:20Z",
+      "type": "result"
+    },
+    {
+      "candidate": null,
+      "id": 3,
+      "n": 2,
+      "role": "engineer",
+      "round": 2,
+      "t": "2026-11-30T09:50:10Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/3-engineer.json",
+      "reported": "completed",
+      "role": "engineer",
+      "spawn": 3,
+      "t": "2026-11-30T09:53:14Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": null,
+      "findings": [],
+      "note": "Execution 2 completed after G1 FAIL (7 points addressed); unit suite 811 OK; UNFINISHED none beyond runtime-only behaviours (browser/Docker not run here).",
+      "outcome": "completed",
+      "role": "engineer",
+      "round": 2,
+      "spawn": 3,
+      "t": "2026-11-30T09:53:17Z",
+      "type": "result"
+    },
+    {
+      "round": 2,
+      "sha": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "t": "2026-11-30T09:53:20Z",
+      "type": "candidate"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "id": 7,
+      "n": 1,
+      "role": "auditor",
+      "round": 2,
+      "t": "2026-11-30T09:53:40Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "id": 8,
+      "n": 1,
+      "role": "tester",
+      "round": 2,
+      "t": "2026-11-30T09:53:40Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "id": 9,
+      "n": 1,
+      "role": "devsecops",
+      "round": 2,
+      "t": "2026-11-30T09:53:40Z",
+      "type": "spawn",
+      "via": "forge-dispatch"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/7-auditor.json",
+      "reported": "findings",
+      "role": "auditor",
+      "spawn": 7,
+      "t": "2026-11-30T09:58:00Z",
+      "type": "dispatched"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/8-tester.json",
+      "reported": "inconclusive",
+      "role": "tester",
+      "spawn": 8,
+      "t": "2026-11-30T09:58:00Z",
+      "type": "dispatched"
+    },
+    {
+      "exit": 0,
+      "output": "dispatch/9-devsecops.json",
+      "reported": "pass",
+      "role": "devsecops",
+      "spawn": 9,
+      "t": "2026-11-30T09:58:00Z",
+      "type": "dispatched"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "findings": [
+        {
+          "key": "scratch-cleanup",
+          "severity": "advisory"
+        },
+        {
+          "key": "review-incomplete",
+          "severity": "advisory"
+        }
+      ],
+      "note": "Auditor FINDINGS, no blocking finding in what it read. Its 3 unfinished checks done by PL: diff scan (no credential/address/personal data; hits are test stand-in strings), commit message (no M-1 reason), citations checked by Tester against reference. Scratch copy left in scratch dir (not a candidate defect).",
+      "outcome": "findings",
+      "role": "auditor",
+      "round": 2,
+      "spawn": 7,
+      "t": "2026-11-30T09:58:12Z",
+      "type": "result"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "findings": [
+        {
+          "key": "s2-log-test-weak",
+          "severity": "advisory"
+        }
+      ],
+      "note": "INCONCLUSIVE solely for browser/live-runtime behaviour; all 811 unit tests pass, no skips; mutation checks all caught except S-2 non-timeout log branch (advisory, verified: only source-order assertion at tests/unit line 1127). Not executed by specialists.",
+      "outcome": "inconclusive",
+      "role": "tester",
+      "round": 2,
+      "spawn": 8,
+      "t": "2026-11-30T09:58:12Z",
+      "type": "result"
+    },
+    {
+      "candidate": "4073b54526c4ba03bb359e48357e5680f6bed87e",
+      "findings": [
+        {
+          "key": "failure-output-unredacted",
+          "severity": "advisory"
+        },
+        {
+          "key": "policy-short-compose-indexerror",
+          "severity": "advisory"
+        },
+        {
+          "key": "compose-exec-unrestricted",
+          "severity": "advisory"
+        }
+      ],
+      "note": "PASS; gitleaks clean; three advisory findings (low impact, disposable synthetic stack, fail closed).",
+      "outcome": "pass",
+      "role": "devsecops",
+      "round": 2,
+      "spawn": 9,
+      "t": "2026-11-30T09:58:12Z",
+      "type": "result"
+    },
+    {
+      "note": "Tester INCONCLUSIVE solely for browser/live-runtime behaviour (expected on this host; no retry per approval). Operator proof on the unchanged candidate 4073b54526c4 is required for A1,A2,A7,A8,A10,A13,A15, PHP run of A9, operator parts of A14. Auditor verdict FINDINGS (advisory only, review incomplete on platform-citation check).",
+      "outcome": "ESCALATED",
+      "t": "2026-11-30T09:58:15Z",
+      "type": "close"
+    }
+  ],
+  "git_dir": "/srv/CRM/main/.git/worktrees/CRM-BROWSER-001R",
+  "host": "docker1",
+  "known_commit": "f7dd4d2eb79b3bc82308efb0190f377988e81c46",
+  "limit": 4,
+  "outcome": "ESCALATED",
+  "records": "/home/forgev2-pl/.local/state/forgev2/records/3b6369e4f8e78d83/CRM-BROWSER-001R",
+  "repo": "infosec-estateresearch/crm",
+  "root": "/srv/CRM/main",
+  "round": 2,
+  "scratch": "/srv/CRM/worktrees/.forge-scratch/CRM-BROWSER-001R",
+  "wo": "CRM-BROWSER-001R",
+  "worktree": "/srv/CRM/worktrees/CRM-BROWSER-001R"
+}
