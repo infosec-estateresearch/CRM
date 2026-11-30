@@ -25,6 +25,11 @@ The accepted result of CRM-ACC-001A.
 
     Two advisories need no change at the base. The repeated page listeners of `ctx-tracker-handlers` do not occur: the journey context is built once for each new page, at one place in the runner; if this order builds it more than once on a page, the listeners are still registered once. The advisory on requests aborted when the page is left (`f4-abort-events`) has not occurred in the operator's full runs and needs no change unless a run shows it.
 
+## Carried from CRM-ACC-001AR (decision 2, approved 2026-11-30): mandatory, blocks deployment
+
+- **Predecessor item 2, mass-update exclusion.** Mass update by either user type leaves unchanged: a firm's parent firm, identity status and successor; a contact's firms (primary and linked), identity status and successor; an enquiry's firm. Enforced by the server and offered by no screen. Mass update of ordinary fields and audited single-record changes keep working. Identity integrity and auditing are not weakened.
+- **Known design point (Orchestrator observation, Issue #108).** The platform's field exclusion answers success and ignores the field, while the identity suite accepts a refusal only from a control's own refusal. The bound version states which it requires: a server refusal, or an explicitly approved change to that suite's expectation for these cells that proves unchanged data and loses no other check.
+
 ## Superseded expectations (copied)
 
 - Acceptance suites and scripts that sign in with a human administrator password use the non-human route of section 3.
@@ -37,6 +42,7 @@ The accepted result of CRM-ACC-001A.
 | B2 | The non-human route is a native command-line operation or a separate named account with the least privilege that works, restricted to the host, its secret outside Git; every task needing an administrator-type account is listed with the account and its controls; each administrator-equivalent privilege is justified, bounded and independently reviewed (**new wording** of item 9 and decision 6) | suite, DevSecOps |
 | B3 | Provisioning, release and acceptance scripts complete on a disposable runtime through that route | operator report |
 | B4 | The browser assurance command passes for both user types, twice consecutively (**new wording**) | operator report |
+| B5 | For both user types **0** protected identity relationship or identity status values change through mass update; the ordinary-field and single-record controls pass; the identity suite passes with no cell removed | unit tests, identity suite, operator report |
 | A20 | The corrections of section 3 item 17: `.login-container` occurs **0** times in `scripts/` and `tests/`; b and d each have a unit test that fails without the correction; the test of c fails when the log printing is removed from that failure path; **0** run secrets appear in the command's output on each forced failure | unit tests, operator report |
 | A11 | Every test suite present at the base, run as a non-root user as documented in the repository: **0 failures**. The only new skips allowed are tests needing PHP, gated like existing ones, each listed; the operator proof runs them with PHP present, none skipped for lack of PHP | delivery record, operator report |
 | A12 | On the same unchanged candidate commit: Auditor **PASS**, DevSecOps **PASS**, and Tester **PASS**, or **INCONCLUSIVE solely for browser and live-runtime behaviour** with every sandbox-executable criterion passing | ledger |
