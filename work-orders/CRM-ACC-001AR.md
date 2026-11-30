@@ -75,6 +75,8 @@ As the predecessor's section 6. The Engineer runs the unit suite before returnin
 
 On the unchanged candidate, disposable runtimes of the pinned images, synthetic data only: the real release scripts upgrade the current beta release; the unit, load, acceptance, access, identity and read-only beta suites pass as a non-root user where the repository runs them so; the browser command passes twice consecutively and `verify` accepts both evidence sets; direct API checks of the permission matrix for both user types. Departures of the lab from a real host are listed.
 
+**Proof host.** The lab host used for the predecessor's operator proof is not permitted for this work (build host rule recorded 2026-11-30). The approval names the host (section 12 decision 6), and the Orchestrator verifies its identity against that decision before any build or test.
+
 ## 9. Not changed by this order: for the deployment decision
 
 1. After the upgrade the roles `ER Staff`, `ER Intake` and `ER Manager` remain and existing holders keep them until a separately approved deployment moves them to `ER User`.
@@ -83,7 +85,7 @@ On the unchanged candidate, disposable runtimes of the pinned images, synthetic 
 
 ## 10. Entry gates
 
-E1 to E7 of the predecessor, repeated for this order's exact approved version, base `73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c`, identifiers and staging paths. E0: the predecessor's ledger is closed and unchanged.
+E1 to E7 of the predecessor, repeated for this order's exact approved version, base `73abcc6b07d6cc0d589d5aac6d26fb099c22aa2c`, identifiers and staging paths. E0: the predecessor's ledger is closed and unchanged. E8: before the Engineer is dispatched, the operator proof tooling runs on the named proof host against this order's base and shows both failing facts of section 3.
 
 ## 11. Communications and completion
 
@@ -96,3 +98,4 @@ As the predecessor's section 10, with this order's identifiers; reports on Issue
 3. **Reviewer independence.** The limits were accepted for Part A only. This order needs that acceptance to cover it, knowing in addition that: the predecessor's verdicts on the same change are published on its branch and are readable through the shared repository's history, which the runner isolation does not prevent (its ledger and record directories are covered, shown again at E4); and section 3 of this order gives reviewers the Orchestrator's failing facts.
 4. The acceptance that no correction round exists.
 5. Section 9 is carried to the deployment decision and is not fixed here.
+6. **Operator proof host.** The approval names the host on which the operator proof and the browser command run. Without that name the order is not dispatched.
