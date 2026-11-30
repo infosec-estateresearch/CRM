@@ -19,9 +19,9 @@ HOOK_PATH = os.path.join(REPO, "custom", "Espo", "Custom", "Hooks", "Account",
                          "RestrictDeleteWithEnquiries.php")
 
 TEAMS = ["Enquiries", "Ancillary intake", "Firm management"]
-STAFF, INTAKE, MANAGER, IMPORT = "ER Staff", "ER Intake", "ER Manager", "ER Import"
-ROLES = [STAFF, INTAKE, MANAGER, IMPORT]
-NON_ADMIN_HUMAN_ROLES = [STAFF, INTAKE, MANAGER]
+USER, IMPORT = "ER User", "ER Import"  # CRM-ACC-001A: one human role replaces Staff, Intake, Manager
+ROLES = [USER, IMPORT]
+NON_ADMIN_HUMAN_ROLES = [USER]
 ACTIVITIES = ["Call", "Meeting", "Task"]
 MAIN_SCOPES = ["Account", "Contact", "Opportunity"] + ACTIVITIES + ["Email"]
 
@@ -105,7 +105,7 @@ def read_only_row(scope):
 
 # The WO CRM-003 item 2 table (plus the round-4 scope ruling), transcribed
 # independently of config/access/roles.json. CRM-005: Email edit is "no" for
-# ER Staff and ER Intake (archived email is read-only history). CRM-003-F: Currency
+# ER User (archived email is read-only history). CRM-003-F: Currency
 # is level-based (read yes, edit no).
 _FIXED = dict({s: read_only_row(s) for s in READ_ONLY_SCOPES},
               **{s: False for s in UNUSED_SCOPES})
@@ -113,15 +113,9 @@ _HUMAN_ADMIN_MANAGED = {s: _row("no", "no", "no") for s in ADMIN_MANAGED_SCOPES}
 _IMPORT_ADMIN_MANAGED = {s: _row("yes", "all", "no") for s in ADMIN_MANAGED_SCOPES}  # CRM-004
 _HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED)
 EXPECTED_DATA = {
-    STAFF: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                 "Opportunity": _row("yes", "own", "no"), "Email": _row("yes", "no", "no")},
-                **{a: _row("yes", "own", "own") for a in ACTIVITIES}, **_HUMAN),
-    INTAKE: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                  "Opportunity": _row("yes", "all", "no"), "Email": _row("yes", "no", "no")},
-                 **{a: _row("yes", "own", "own") for a in ACTIVITIES}, **_HUMAN),
-    MANAGER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                   "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "all", "no")},
-                  **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
+    USER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
+                "Opportunity": _row("yes", "all", "no"), "Email": _row("yes", "no", "no")},
+               **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
     IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, **_FIXED, **IMPORT_BOOLEAN,
                   **_IMPORT_ADMIN_MANAGED),
 }
@@ -278,14 +272,24 @@ def rule_no_account_delete(doc):
             if (role.get("data") or {}).get("Account", {}).get("delete") != "no"]
 
 
-def rule_staff_edits_own_opportunity(doc):
-    level = _data(doc, STAFF).get("Opportunity", {}).get("edit")
-    return [] if level == "own" else [f"{STAFF}: Opportunity edit is {level!r}, expected 'own'"]
+def rule_user_edits_all_opportunity(doc):
+    level = _data(doc, USER).get("Opportunity", {}).get("edit")
+    return [] if level == "all" else [f"{USER}: Opportunity edit is {level!r}, expected 'all'"]
 
 
-def rule_intake_edits_all_opportunity(doc):
-    level = _data(doc, INTAKE).get("Opportunity", {}).get("edit")
-    return [] if level == "all" else [f"{INTAKE}: Opportunity edit is {level!r}, expected 'all'"]
+def rule_user_cannot_delete_opportunity(doc):
+    """CRM-ACC-001A item 2: no deletion of enquiries by either user type."""
+    level = _data(doc, USER).get("Opportunity", {}).get("delete")
+    return [] if level == "no" else [f"{USER}: Opportunity delete is {level!r}, expected 'no'"]
+
+
+def rule_user_is_not_an_administrator_in_disguise(doc):
+    """CRM-ACC-001A item 2: no export, no audit reading; mass update and followers as specified."""
+    role = _roles(doc).get(USER) or {}
+    want = {"exportPermission": "no", "auditPermission": "no", "massUpdatePermission": "yes",
+            "followerManagementPermission": "all", "userPermission": "all", "portalPermission": "no",
+            "dataPrivacyPermission": "no", "groupEmailAccountPermission": "no"}
+    return [f"{USER}: {k} is {role.get(k)!r}, expected {v!r}" for k, v in want.items() if role.get(k) != v]
 
 
 def rule_import_never_deletes(doc):
@@ -340,11 +344,11 @@ def rule_matches_work_order_table(doc):
 SF_ID_HIDDEN_ENTITIES = SF_KEY_ENTITIES + ["Opportunity"] + ACTIVITIES + ["Email"]
 
 
-def rule_staff_and_intake_cannot_edit_email(doc):
-    """CRM-005: ER Staff and ER Intake have Email edit 'no' (archived email is history)."""
+def rule_user_cannot_edit_email(doc):
+    """CRM-005: ER User has Email edit 'no' (archived email is history)."""
     return [f"{name}: Email edit is {_data(doc, name).get('Email', {}).get('edit')!r}, "
             "expected 'no'"
-            for name in (STAFF, INTAKE)
+            for name in (USER,)
             if _data(doc, name).get("Email", {}).get("edit") != "no"]
 
 
@@ -399,14 +403,15 @@ ROLE_RULES = {
     "boolean_scopes": rule_boolean_scopes,
     "stream_as_read": rule_stream_as_read,
     "no_account_delete": rule_no_account_delete,
-    "staff_edits_own_opportunity": rule_staff_edits_own_opportunity,
-    "intake_edits_all_opportunity": rule_intake_edits_all_opportunity,
+    "user_edits_all_opportunity": rule_user_edits_all_opportunity,
+    "user_cannot_delete_opportunity": rule_user_cannot_delete_opportunity,
+    "user_has_no_administrator_rights": rule_user_is_not_an_administrator_in_disguise,
     "import_never_deletes": rule_import_never_deletes,
     "import_api_only": rule_import_api_only,
     "service_type_admin_managed": rule_service_type_admin_managed,
     "matches_work_order_table": rule_matches_work_order_table,
     "sf_id_admin_only": rule_sf_id_admin_only,
-    "staff_and_intake_cannot_edit_email": rule_staff_and_intake_cannot_edit_email,
+    "user_cannot_edit_email": rule_user_cannot_edit_email,
     "sf_fields_read_only_for_people": rule_sf_fields_read_only_for_people,
     "import_edits_sf_fields": rule_import_edits_sf_fields,
 }

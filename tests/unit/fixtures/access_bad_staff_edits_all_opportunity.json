@@ -1,8 +1,8 @@
 {
   "roles": [
     {
-      "name": "ER Staff",
-      "info": "Estate Research staff: read every firm and contact; edit own enquiries; never delete firms (CRM-003).",
+      "name": "ER User",
+      "info": "Estate Research user: create, read and edit all firms, contacts, enquiries and activities; no deletion of firms, contacts, enquiries or emails; no export; no administration (CRM-ACC-001A).",
       "data": {
         "Account": {
           "create": "yes",
@@ -21,29 +21,29 @@
         "Opportunity": {
           "create": "yes",
           "read": "all",
-          "edit": "all",
+          "edit": "own",
           "delete": "no",
           "stream": "all"
         },
         "Call": {
           "create": "yes",
           "read": "all",
-          "edit": "own",
-          "delete": "own",
+          "edit": "all",
+          "delete": "all",
           "stream": "all"
         },
         "Meeting": {
           "create": "yes",
           "read": "all",
-          "edit": "own",
-          "delete": "own",
+          "edit": "all",
+          "delete": "all",
           "stream": "all"
         },
         "Task": {
           "create": "yes",
           "read": "all",
-          "edit": "own",
-          "delete": "own",
+          "edit": "all",
+          "delete": "all",
           "stream": "all"
         },
         "Email": {
@@ -92,271 +92,7 @@
           "delete": "no",
           "stream": "all"
         },
-        "Lead": false,
-        "Campaign": false,
-        "TargetList": false,
-        "TargetListCategory": false,
-        "KnowledgeBaseArticle": false,
-        "KnowledgeBaseCategory": false,
-        "Template": false,
-        "EmailTemplate": false,
-        "EmailTemplateCategory": false,
-        "Case": false,
-        "Activities": true,
-        "Calendar": true,
-        "GlobalStream": true,
-        "WorkingTimeCalendar": true,
-        "Import": false,
-        "Webhook": false,
-        "OpenApi": false,
-        "ExternalAccount": false,
-        "EmailAccountScope": false,
         "IdentityAudit": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        }
-      },
-      "fieldData": {
-        "Account": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Contact": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "User": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          }
-        },
-        "Opportunity": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfStageName": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfLeadSource": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "legacyStale": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "lossReasonLegacyMissing": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Call": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Meeting": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Task": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCompletedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Email": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfEmailMessageId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfThreadIdentifier": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfActivityId": {
-            "read": "yes",
-            "edit": "no"
-          }
-        }
-      },
-      "assignmentPermission": "all",
-      "userPermission": "all",
-      "messagePermission": "all",
-      "portalPermission": "no",
-      "groupEmailAccountPermission": "no",
-      "exportPermission": "no",
-      "massUpdatePermission": "no",
-      "dataPrivacyPermission": "no",
-      "followerManagementPermission": "no",
-      "auditPermission": "no",
-      "mentionPermission": "all",
-      "userCalendarPermission": "all",
-      "lockPermission": "no"
-    },
-    {
-      "name": "ER Intake",
-      "info": "Ancillary intake: as ER Staff, and may edit every enquiry (CRM-003).",
-      "data": {
-        "Account": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Contact": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Opportunity": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Call": {
-          "create": "yes",
-          "read": "all",
-          "edit": "own",
-          "delete": "own",
-          "stream": "all"
-        },
-        "Meeting": {
-          "create": "yes",
-          "read": "all",
-          "edit": "own",
-          "delete": "own",
-          "stream": "all"
-        },
-        "Task": {
-          "create": "yes",
-          "read": "all",
-          "edit": "own",
-          "delete": "own",
-          "stream": "all"
-        },
-        "Email": {
-          "create": "yes",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Currency": {
-          "read": "yes",
-          "edit": "no"
-        },
-        "Document": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "DocumentFolder": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "User": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Team": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "ServiceType": {
           "create": "no",
           "read": "all",
           "edit": "no",
@@ -381,285 +117,7 @@
         "Webhook": false,
         "OpenApi": false,
         "ExternalAccount": false,
-        "EmailAccountScope": false,
-        "IdentityAudit": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        }
-      },
-      "fieldData": {
-        "Account": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Contact": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "User": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          }
-        },
-        "Opportunity": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfStageName": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfLeadSource": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "legacyStale": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "lossReasonLegacyMissing": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Call": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Meeting": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Task": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCompletedAt": {
-            "read": "yes",
-            "edit": "no"
-          }
-        },
-        "Email": {
-          "sfId": {
-            "read": "no",
-            "edit": "no"
-          },
-          "sfOwnerId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfCreatedAt": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfEmailMessageId": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfThreadIdentifier": {
-            "read": "yes",
-            "edit": "no"
-          },
-          "sfActivityId": {
-            "read": "yes",
-            "edit": "no"
-          }
-        }
-      },
-      "assignmentPermission": "all",
-      "userPermission": "all",
-      "messagePermission": "all",
-      "portalPermission": "no",
-      "groupEmailAccountPermission": "no",
-      "exportPermission": "no",
-      "massUpdatePermission": "no",
-      "dataPrivacyPermission": "no",
-      "followerManagementPermission": "no",
-      "auditPermission": "no",
-      "mentionPermission": "all",
-      "userCalendarPermission": "all",
-      "lockPermission": "no"
-    },
-    {
-      "name": "ER Manager",
-      "info": "Firm management: edit everything, delete contacts, enquiries and activities; never firms or emails (CRM-003).",
-      "data": {
-        "Account": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Contact": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Opportunity": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "all",
-          "stream": "all"
-        },
-        "Call": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "all",
-          "stream": "all"
-        },
-        "Meeting": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "all",
-          "stream": "all"
-        },
-        "Task": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "all",
-          "stream": "all"
-        },
-        "Email": {
-          "create": "yes",
-          "read": "all",
-          "edit": "all",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Currency": {
-          "read": "yes",
-          "edit": "no"
-        },
-        "Document": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "DocumentFolder": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "User": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Team": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "ServiceType": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        },
-        "Lead": false,
-        "Campaign": false,
-        "TargetList": false,
-        "TargetListCategory": false,
-        "KnowledgeBaseArticle": false,
-        "KnowledgeBaseCategory": false,
-        "Template": false,
-        "EmailTemplate": false,
-        "EmailTemplateCategory": false,
-        "Case": false,
-        "Activities": true,
-        "Calendar": true,
-        "GlobalStream": true,
-        "WorkingTimeCalendar": true,
-        "Import": false,
-        "Webhook": false,
-        "OpenApi": false,
-        "ExternalAccount": false,
-        "EmailAccountScope": false,
-        "IdentityAudit": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        }
+        "EmailAccountScope": false
       },
       "fieldData": {
         "Account": {
@@ -808,7 +266,7 @@
       "massUpdatePermission": "yes",
       "dataPrivacyPermission": "no",
       "followerManagementPermission": "all",
-      "auditPermission": "yes",
+      "auditPermission": "no",
       "mentionPermission": "all",
       "userCalendarPermission": "all",
       "lockPermission": "no"
@@ -905,6 +363,13 @@
           "delete": "no",
           "stream": "all"
         },
+        "IdentityAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
         "Lead": false,
         "Campaign": false,
         "TargetList": false,
@@ -923,14 +388,7 @@
         "Webhook": false,
         "OpenApi": false,
         "ExternalAccount": false,
-        "EmailAccountScope": false,
-        "IdentityAudit": {
-          "create": "no",
-          "read": "all",
-          "edit": "no",
-          "delete": "no",
-          "stream": "all"
-        }
+        "EmailAccountScope": false
       },
       "fieldData": {
         "Account": {

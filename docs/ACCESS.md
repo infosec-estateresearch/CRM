@@ -19,20 +19,20 @@ Named EspoCRM logins with Estate Research roles and teams. The roles and teams a
 
 ## 2. Roles
 
+CRM-ACC-001A: staff are **Administrator** (native) or **User** (`ER User`). `ER User` replaces `ER Staff`, `ER Intake` and `ER Manager`; every holder of one of them becomes `ER User` at a separately approved deployment (this change alters no running account). Administrators and Users have the same ordinary business rights; only administrators manage users, roles and configuration. Section "Admin" in the left navigation (setting `tabList`, `config/settings.json`) holds one entry, Users (`#Admin/users`), shown only to administrators. Extension upload, impersonation and the administration page's vendor frame are off (`config/release-settings.json`, applied and read back at deploy). Actions the server refuses are not offered (`clientDefs` `removeDisabled`, `massRemoveDisabled`, `mergeDisabled`, `editDisabled`, panel `removeDisabled`/`unlinkDisabled`); the refusals stay. The enquiry create screen fills Assigned User with the signed-in user (`entityDefs/Preferences.json`: `doNotFillAssignedUserIfNotRequired` default false; a user whose stored preference is already true keeps it until changed).
+
 Levels follow EspoCRM's role table. `create` is yes or no; `read`, `edit`, `delete` and `stream` are all, team, own or no. In every scope, `stream` is the same as `read`.
 
 | Role | Account (firm) | Contact | Opportunity (enquiry) | Call, Meeting, Task | Email | Other scopes |
 |---|---|---|---|---|---|---|
-| `ER Staff` | create; read all; edit all; **delete no** | create; read all; edit all; delete no | create; read all; **edit own**; delete no | create; read all; edit own; delete own | create; read all; edit own; delete no | see §2.1 |
-| `ER Intake` | as Staff | as Staff | create; read all; **edit all**; delete no | as Staff | as Staff | see §2.1 |
-| `ER Manager` | create; read all; edit all; delete no | create; read all; edit all; **delete no** (CRM-IDINT-001; was delete all) | create; read all; edit all; delete all | create; read all; edit all; delete all | create; read all; edit all; delete no | see §2.1 |
+| `ER User` | create; read all; edit all; **delete no** | create; read all; edit all; delete no | create; read all; edit all; **delete no** (no enquiry is deleted through the product until CRM-AUDIT-001) | create; read all; edit all; delete all (soft delete with history) | create; read all; **edit no**; delete no | see §2.1 |
 | `ER Import` (API only) | create; read all; edit all; delete no | the same | the same | the same | the same | see §2.1 |
 
 ### 2.1 Every ACL scope is explicit
 
 EspoCRM 10.0.12 has no `aclStrictMode` setting here, so it runs in non-strict mode: **a scope a role leaves unset is allowed**. Every role therefore lists every ACL-enabled scope of the image (verified by the PL in the running espocrm 10.0.12 image; the list is the `ACL_ENTITY_SCOPES` / `ACL_BOOLEAN_SCOPES` constants in `tests/unit/access_policy.py`):
 
-| Scopes | `ER Staff`, `ER Intake`, `ER Manager` | `ER Import` |
+| Scopes | `ER User` | `ER Import` |
 |---|---|---|
 | Account, Contact, Opportunity, Call, Meeting, Task, Email | as the table above | as the table above |
 | Document, DocumentFolder, User, Team | read all only (no create, edit or delete) | the same |
@@ -46,11 +46,12 @@ EspoCRM 10.0.12 has no `aclStrictMode` setting here, so it runs in non-strict mo
 Other role permissions:
 - **Assignment and user permissions:** "all" for every role, so enquiries can be assigned to anyone.
 - **Export, portal, group email accounts, data privacy and lock:** "no" for every role. Exports are made by the operator with `scripts/export.sh`.
-- **Mass update, follower management and the audit log:** only `ER Manager` has them.
+- **Bulk export, administrators included (CRM-ACC-001A item 2).** The platform's setting `exportDisabled` (`application/Espo/Resources/defaults/config.php`) is bypassed by an administrator (`application/Espo/Tools/Export/Service.php`: `exportDisabled && !isAdmin`). The control that binds every account is the metadata key `recordDefs.<Entity>.exportDisabled`, checked in the same file with no administrator exception. It is set in `custom/Espo/Custom/Resources/metadata/recordDefs/` for firms, contacts, enquiries, identity audit records, service types, tasks, calls, meetings and emails, and the setting `exportDisabled` is also in `config/release-settings.json` (release deploy applies and reads it back). Entities this order does not list (for example users and roles) are not covered by that key: an administrator keeps the platform's export for them. That is a residual, not a claim that all export is off.
+- **Mass update, follower management and the audit log:** mass update (protected identity fields excluded) and follower management belong to `ER User`; bulk export is off and reading the field audit is administrator-only until CRM-AUDIT-001.
 - **`ER Import`:** has no message, mention or calendar permission.
 
 Field-level access:
-- `sfId` on User, Account and Contact is hidden (read no, edit no) from `ER Staff`, `ER Intake` and `ER Manager`.
+- `sfId` on User, Account and Contact is hidden (read no, edit no) from `ER User`.
 - `sfId` is also hidden on Opportunity, Call, Meeting, Task and Email (CRM-004, CRM-005).
 - `sfOwnerId` and `sfCreatedAt` on Account and Contact are read yes, edit no for those three roles.
 - `Task.sfCompletedAt` (CRM-008-G) is read yes, edit no for those three roles.
@@ -62,7 +63,7 @@ Administration stays with EspoCRM **admin** users, the user type `admin`. No rol
 `tests/unit/test_access_policy.py` enforces these rules:
 - roles.json equals the tables above;
 - every role sets every verified ACL scope explicitly, unused CRM scopes are `false`, reference scopes are read-only and boolean scopes are as in §2.1;
-- no role deletes an Account or a Contact (CRM-IDINT-001: `ER Manager` could delete contacts before; it cannot now);
+- no role deletes an Account or a Contact (CRM-IDINT-001: `ER Manager` (replaced by `ER User`) could delete contacts before; it cannot now);
 - every role reads `IdentityAudit` and none creates, edits or deletes it (the server writes it);
 - Staff edits only its own Opportunities, and Intake edits all of them;
 - Import never deletes, and only API users hold it;
@@ -154,7 +155,7 @@ EspoCRM 10.0.12 has **no "change password at next sign-in" flag**. Password-rese
 
 Why not `readOnly`: in EspoCRM 10.0.12 a field's `readOnly` becomes a global ACL restriction that applies to every user, the `ER Import` API user included, so the importer could never write the key. Instead:
 - `sfId` uses `readOnlyAfterCreate`. The record service accepts it on create and strips it from every update, for admins too.
-- `sfOwnerId` and `sfCreatedAt` carry no metadata restriction. `ER Staff`, `ER Intake` and `ER Manager` have edit "no" on them in `config/access/roles.json`; `ER Import` has edit "yes".
+- `sfOwnerId` and `sfCreatedAt` carry no metadata restriction. `ER User` has edit "no" on them in `config/access/roles.json`; `ER Import` has edit "yes".
 - `tests/unit/test_access_policy.py` enforces this: no `sf*` field may be `readOnly`, `sfId` must be `readOnlyAfterCreate`, every human role has edit "no" on every `sf*` field, and `ER Import` has edit "yes".
 
 Points for the operator stage and the importer:
@@ -174,7 +175,7 @@ Before an Account is removed, `RestrictDeleteWithEnquiries` (a `beforeRemove` ho
 
 ## 7. Audit: where an admin finds it
 
-- **Field history.** These fields are audited: on Account, `name`, `type` (Tier), `industry`, `assignedUser`, `parent` (Head Office) and `learningPlatformAccess`; on Contact, `account` and `emailAddress`. Each change appears as an "Update" entry in the record's **Stream** panel, with the user, time, old value and new value. Admins and `ER Manager` (audit permission) can also open the record's **Audit Log** from the detail view's menu. Opportunity audit belongs to CRM-004.
+- **Field history.** These fields are audited: on Account, `name`, `type` (Tier), `industry`, `assignedUser`, `parent` (Head Office) and `learningPlatformAccess`; on Contact, `account` and `emailAddress`. Each change appears as an "Update" entry in the record's **Stream** panel, with the user, time, old value and new value. Administrators (audit permission is administrator-only since CRM-ACC-001A) can also open the record's **Audit Log** from the detail view's menu. Opportunity audit belongs to CRM-004.
 - **Action history.** This shows who viewed, created, edited or deleted which record. Find it in Administration > **Action History**, or in a user's detail view.
 - **Sign-ins.** Successful and failed sign-ins, with IP and time, are in Administration > **Auth Log**.
 

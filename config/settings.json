@@ -1,8 +1,92 @@
 {
     "settings": {
-        "currencyList": ["GBP"],
+        "currencyList": [
+            "GBP"
+        ],
         "defaultCurrency": "GBP",
         "baseCurrency": "GBP",
-        "phoneNumberInternational": false
+        "phoneNumberInternational": false,
+        "tabList": [
+            {
+                "type": "divider",
+                "id": "342567",
+                "text": "$CRM"
+            },
+            "Account",
+            "Contact",
+            "Lead",
+            "Opportunity",
+            {
+                "type": "divider",
+                "text": "$Activities",
+                "id": "219419"
+            },
+            "Email",
+            "Meeting",
+            "Call",
+            "Task",
+            "Calendar",
+            {
+                "type": "divider",
+                "id": "655187",
+                "text": "$Support"
+            },
+            "Case",
+            "KnowledgeBaseArticle",
+            {
+                "type": "divider",
+                "text": null,
+                "id": "137994"
+            },
+            {
+                "type": "group",
+                "text": "Admin",
+                "iconClass": "fas fa-user-shield",
+                "color": null,
+                "id": "acc001a1",
+                "itemList": [
+                    {
+                        "type": "url",
+                        "text": "Users",
+                        "url": "#Admin/users",
+                        "iconClass": "fas fa-users-cog",
+                        "color": null,
+                        "aclScope": null,
+                        "onlyAdmin": true,
+                        "id": "acc001a2"
+                    }
+                ]
+            },
+            "_delimiter_",
+            {
+                "type": "divider",
+                "text": "$Marketing",
+                "id": "463280"
+            },
+            "Campaign",
+            "TargetList",
+            {
+                "type": "divider",
+                "text": "$Business",
+                "id": "518202"
+            },
+            "Document",
+            {
+                "type": "divider",
+                "text": "$Organization",
+                "id": "566592"
+            },
+            "User",
+            "Team",
+            "WorkingTimeCalendar",
+            {
+                "type": "divider",
+                "text": null,
+                "id": "898671"
+            },
+            "EmailTemplate",
+            "Template",
+            "Import"
+        ]
     }
 }

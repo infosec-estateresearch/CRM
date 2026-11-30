@@ -45,16 +45,16 @@ STAFF, INTAKE, FORMER, LEAVER = "acc.staff", "acc.intake", "acc.former", "acc.le
 USERS = [
     {"sfId": "ZZZACC000000001AAA", "userName": STAFF, "firstName": "Acceptance",
      "lastName": "Staff", "emailAddress": "acc.staff@example.test", "isActive": True,
-     "teams": ["Enquiries"], "roles": ["ER Staff"]},
+     "teams": ["Enquiries"], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000002AAA", "userName": INTAKE, "firstName": "Acceptance",
      "lastName": "Intake", "emailAddress": "acc.intake@example.test", "isActive": True,
-     "teams": ["Ancillary intake"], "roles": ["ER Intake"]},
+     "teams": ["Ancillary intake"], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000003AAA", "userName": FORMER, "firstName": "Acceptance",
      "lastName": "Former", "emailAddress": "acc.former@example.test", "isActive": False,
-     "teams": [], "roles": ["ER Staff"]},
+     "teams": [], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000004AAA", "userName": LEAVER, "firstName": "Acceptance",
      "lastName": "Leaver", "emailAddress": "acc.leaver@example.test", "isActive": True,
-     "teams": ["Enquiries"], "roles": ["ER Staff"]},
+     "teams": ["Enquiries"], "roles": ["ER User"]},
 ]
 SF_IDS = {u["userName"]: u["sfId"] for u in USERS}
 
@@ -259,8 +259,12 @@ class TestAccessAcceptance(unittest.TestCase):
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)
         self.assertEqual(ADMIN.call("GET", f"Account/{firm['id']}")["id"], firm["id"])
-        # CRM-IDINT-001: removing the enquiry no longer lets the firm go; an admin is refused too.
-        ADMIN.delete("Opportunity", enquiry["id"])
+        # CRM-ACC-001A: no enquiry is deleted through the product, an administrator included, so the
+        # firm still cannot go; the enquiry delete is itself refused and the enquiry stays.
+        with self.assertRaises(crm_api.ApiError) as ctx:
+            ADMIN.delete("Opportunity", enquiry["id"])
+        self.assertEqual(ctx.exception.status, 403)
+        self.assertEqual(ADMIN.call("GET", f"Opportunity/{enquiry['id']}")["id"], enquiry["id"])
         with self.assertRaises(crm_api.ApiError) as ctx:
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)

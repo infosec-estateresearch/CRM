@@ -58,16 +58,10 @@ REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_PASSWORD
                 ENV_IMPORT_KEY_FILE, ENV_FAULT_ON, ENV_FAULT_OFF, ENV_AGE, ENV_RUN, ENV_COUNT)
 
 USERS = [
-    {"sfId": "ZZZIDI000000001AAA", "userName": "idi.staff", "firstName": "Identity", "lastName": "Staff",
-     "emailAddress": "idi.staff@example.test", "isActive": True, "teams": ["Enquiries"], "roles": ["ER Staff"]},
-    {"sfId": "ZZZIDI000000002AAA", "userName": "idi.intake", "firstName": "Identity", "lastName": "Intake",
-     "emailAddress": "idi.intake@example.test", "isActive": True, "teams": ["Ancillary intake"],
-     "roles": ["ER Intake"]},
-    {"sfId": "ZZZIDI000000003AAA", "userName": "idi.manager", "firstName": "Identity", "lastName": "Manager",
-     "emailAddress": "idi.manager@example.test", "isActive": True, "teams": ["Firm management"],
-     "roles": ["ER Manager"]},
+    {"sfId": "ZZZIDI000000001AAA", "userName": "idi.user", "firstName": "Identity", "lastName": "User",
+     "emailAddress": "idi.user@example.test", "isActive": True, "teams": ["Enquiries"], "roles": ["ER User"]},
 ]
-USER_OF_KIND = {"staff": "idi.staff", "intake": "idi.intake", "manager": "idi.manager"}
+USER_OF_KIND = {"user": "idi.user"}
 SF_IDS = {u["userName"]: u["sfId"] for u in USERS}
 
 ADMIN = None

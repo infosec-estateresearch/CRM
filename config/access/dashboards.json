@@ -1,7 +1,7 @@
 {
     "dashboardTemplates": [
         {
-            "name": "ER Staff",
+            "name": "ER User",
             "deployToTeams": [
                 "Enquiries"
             ],

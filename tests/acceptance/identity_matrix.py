@@ -29,18 +29,18 @@ ROUTES = [
     "supplied_id", "retire", "supersede", "cleanup_job",
 ]
 
-KINDS = ["admin", "staff", "intake", "manager", "import"]
+KINDS = ["admin", "user", "import"]  # CRM-ACC-001A: Administrator, User, and the importer
 
-# Human roles of config/access/roles.json (the kinds above are admin, these three, and the importer).
-HUMAN_KINDS = ["staff", "intake", "manager"]
-ROLE_OF_KIND = {"staff": "ER Staff", "intake": "ER Intake", "manager": "ER Manager", "import": "ER Import"}
+# Human roles of config/access/roles.json (the kinds above are admin, this one, and the importer).
+HUMAN_KINDS = ["user"]
+ROLE_OF_KIND = {"user": "ER User", "import": "ER Import"}
 
 # The record kind each relationship's record belongs to (the record that changes).
 RECORD_OF = {"parentFirm": "Account", "primaryFirm": "Contact", "contactFirmLink": "Contact",
              "enquiryFirm": "Opportunity", "successor": "Account"}
 
 # Kinds allowed mass update (massUpdatePermission in config/access/roles.json).
-MASS_UPDATE_KINDS = ["admin", "manager"]
+MASS_UPDATE_KINDS = ["admin", "user"]
 
 REFUSED_ROUTES = {
     "bulk_link": "bulk linking would change many identity relationships without a per-record audit",

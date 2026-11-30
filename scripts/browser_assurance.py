@@ -242,7 +242,9 @@ def compose_document(repo, project, subnet, secrets_):
                     {"type": "bind", "source": os.path.join(repo, "deploy", "apache", "crm-access.conf"),
                      "target": "/etc/apache2/conf-enabled/crm-access.conf", "read_only": True},
                 ],
-                "networks": {"crm-net": {"aliases": ["crm-app"]}},
+                # crm-app-alt: a second name for the same application, resolvable only on the run network
+                # (CRM-ACC-001A A2, journey step other-host-name).
+                "networks": {"crm-net": {"aliases": ["crm-app", "crm-app-alt"]}},
                 "healthcheck": base["crm-app"]["healthcheck"],
             },
         },
@@ -451,10 +453,7 @@ def run_command(args):
         for name, kind, value in _release_settings():
             docker(*app_exec, "su", "-s", "/bin/sh", "www-data", "-c",
                    f"cd /var/www/html && php bin/command config:set {name} {value} --type={kind}", timeout=300)
-        # The administration page loads a frame from the vendor site; this run has no external route.
-        # Disabled in this run's own stack only (views/admin/index, setting adminPanelIframeDisabled).
-        docker(*app_exec, "su", "-s", "/bin/sh", "www-data", "-c",
-               "cd /var/www/html && php bin/command config:set adminPanelIframeDisabled true --type=bool", timeout=300)
+        # adminPanelIframeDisabled comes from config/release-settings.json (CRM-ACC-001A item 14).
         # Runner packages: fetched hash-checked on a helper network, installed offline later.
         egress = f"{project}_egress"
         docker("network", "create", f"--label={LABEL}={project}", egress)

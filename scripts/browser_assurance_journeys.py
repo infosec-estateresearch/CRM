@@ -95,6 +95,21 @@ def prove_unchanged(c, entity, ids, before):
 
 # --- helpers -------------------------------------------------------------------------
 
+def refuse_direct(c, entity, ids, before, method, path, data=None):
+    """CRM-ACC-001A item 13: an action no screen offers is still refused by the server. The request
+    is sent directly (API, as the run's administrator: the identity controls bind every account);
+    it must be answered 403 and every involved record must be unchanged."""
+    from crm_api import ApiError
+    try:
+        c.admin.call(method, path, data=data)
+    except ApiError as err:
+        if err.status != 403:
+            raise RuntimeError(f"direct {method} {path} was answered {err.status}, not refused with 403")
+    else:
+        raise RuntimeError(f"direct {method} {path} was accepted")
+    prove_unchanged(c, entity, ids, before)
+
+
 def denied(page):
     try:
         return DENIED in page.inner_text("body")
@@ -300,15 +315,29 @@ def j1_create_enquiry(c):
     c.page.fill(".field[data-name=closeDate] input", time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400 * 30)))
     c.page.fill(".field[data-name=amount] input[data-name=amount]", "1000")
     choose(c.page, ".field[data-name=account]", c.fx["j1firm"]["name"])
-    if c.kind != "administrator":
-        # The create screen leaves Assigned User empty and the ER roles cannot edit an enquiry
-        # nobody is assigned to: assign the signed-in user (see docs/BUILD.md).
-        choose(c.page, ".field[data-name=assignedUser]", f"Browser {c.kind}")
+    # CRM-ACC-001A item 15: Assigned User is already the signed-in user; this step never sets it.
+    me = c.admin.call("GET", "User", params={"where[0][type]": "equals", "where[0][attribute]": "userName",
+                                               "where[0][value]": c.user})["list"][0]
+    shown = c.page.input_value(".field[data-name=assignedUser] input[data-name=assignedUserName]",
+                               timeout=STEP_MS)
+    if shown != me["name"]:
+        raise RuntimeError(f"Assigned User is {shown!r} on the create screen, not the signed-in user")
     observed, rid = save(c, "Opportunity")
     if observed == "performed":
+        # the creator can open and edit what they saved without touching the field
+        if not offered(c.page, ".detail-button-container [data-action=edit]"):
+            raise RuntimeError("the creator is not offered Edit on the enquiry they saved")
+        # A19: the creator saves an edit on the enquiry they just created, field untouched
+        click_visible(c.page, ".detail-button-container [data-action=edit]")
+        c.page.wait_for_selector("button[data-action=save]", timeout=STEP_MS)
+        edited = f"edited by its creator {c.tag}"
+        c.page.fill(".field[data-name=description] textarea", edited)
+        if save(c, "Opportunity", rid)[0] != "performed":
+            raise RuntimeError("the creator could not save an edit on the enquiry they created")
         link_contact_to_enquiry(c, rid, c.fx["j1contact"])
     return observed, "Opportunity", rid, {"name": n, "accountId": c.fx["j1firm"]["id"],
-                                         "contactsIds": [c.fx["j1contact"]["id"]]}
+                                         "contactsIds": [c.fx["j1contact"]["id"]], "description": edited,
+                                         "assignedUserId": me["id"]}
 
 
 # --- J2 edit -------------------------------------------------------------------------
@@ -485,6 +514,7 @@ def delete_record(c, entity, key):
     p = c.page
     open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
     if not offered(p, "[data-action=delete]"):
+        refuse_direct(c, entity, [rec["id"]], before, "DELETE", f"{entity}/{rec['id']}")
         return "not offered", entity, rec["id"], {"deleted": False}
     click_visible(p, "[data-action=delete]")
     p.click(".modal [data-name=confirm]")
@@ -522,13 +552,20 @@ def list_action(c, entity, keys, action):
     ids = [c.fx[k]["id"] for k in keys]
     rid = ids[0]
     before = snapshot(c, entity, ids)
+    if action == "remove":
+        direct = ("POST", "MassAction", {"entityType": entity, "action": "delete", "params": {"ids": ids}})
+    else:
+        direct = ("POST", "Action", {"entityType": entity, "action": "merge", "id": ids[0],
+                                     "data": {"sourceIdList": ids[1:], "attributes": {}}})
     if list_selection(c, entity, keys) is None:
         return "not offered", entity, rid, {"deleted": False}
     p = c.page
-    if not offered(p, ".actions-button"):
+    if not offered(p, f"a[data-action={action}]:visible") and not offered(p, ".actions-button"):
+        refuse_direct(c, entity, ids, before, *direct)
         return "not offered", entity, rid, {"deleted": False}
     open_menu(c, ".actions-button", "a[data-action=follow]")  # V-1
     if not offered(p, f"a[data-action={action}]"):
+        refuse_direct(c, entity, ids, before, *direct)
         return "not offered", entity, rid, {"deleted": False}
     click_visible(p, f"a[data-action={action}]")
     if action == "remove":
@@ -557,7 +594,7 @@ def j5_delete_contact_list(c):
     return list_action(c, "Contact", ["contact"], "remove")
 
 
-def panel_action(c, action):
+def panel_action(c, action, direct=lambda c: None):
     """The firm's contacts panel: the contact's row menu, then the action; 'not offered' when the
     menu has no such entry. Returns (observed, firm id) with the dialog confirmed."""
     f = c.fx
@@ -567,8 +604,12 @@ def panel_action(c, action):
         return "not offered"
     row = panel_row("contacts", f["contact"]["id"])
     c.page.wait_for_selector(row, timeout=STEP_MS)
+    if not c.page.locator(f"{row} .dropdown-toggle:visible").count():
+        direct(c)
+        return "not offered"
     open_menu(c, f"{row} .dropdown-toggle", f"{row} [data-action=quickEdit]")  # V-1
     if not offered(c.page, f"[data-action={action}]"):
+        direct(c)
         return "not offered"
     click_visible(c.page, f"[data-action={action}]")
     c.page.click(".modal [data-name=confirm]")
@@ -583,7 +624,9 @@ def panel_action(c, action):
 def j5_delete_contact_related(c):
     """Contacts panel Remove (administrator only is offered it)."""
     fixtures(c)
-    observed = panel_action(c, "removeRelated")
+    observed = panel_action(c, "removeRelated", lambda c: refuse_direct(
+        c, "Contact", [c.fx["contact"]["id"]], snapshot(c, "Contact", [c.fx["contact"]["id"]]),
+        "DELETE", f"Contact/{c.fx['contact']['id']}"))
     return observed, "Contact", c.fx["contact"]["id"], {"deleted": False}
 
 
@@ -593,8 +636,30 @@ def j5_unlink_primary_firm(c):
     f = c.fx
     put(c, "Contact", f["contact"]["id"], {"accountsIds": [f["firm"]["id"], f["firm2"]["id"]],
                                            "accountId": f["firm"]["id"]})
-    observed = panel_action(c, "unlinkRelated")
+    observed = panel_action(c, "unlinkRelated", lambda c: refuse_direct(
+        c, "Contact", [f["contact"]["id"]], snapshot(c, "Contact", [f["contact"]["id"]]),
+        "DELETE", f"Account/{f['firm']['id']}/contacts", {"id": f["contact"]["id"]}))
     return observed, "Contact", f["contact"]["id"], {"accountId": f["firm"]["id"]}
+
+
+def j5_delete_enquiry_record(c):
+    return delete_record(c, "Opportunity", "enquiry")
+
+
+def j5_delete_enquiry_list(c):
+    return list_action(c, "Opportunity", ["enquiry"], "remove")
+
+
+def j5_wip_absent(c):
+    """CRM-ACC-001A item 12: the firm page offers no WIP menu item to either user type."""
+    fixtures(c)
+    fid = c.fx["firm"]["id"]
+    if open_screen(c, f"Account/view/{fid}", ".detail-button-container") == "denied":
+        return "not offered", "Account", fid, None
+    open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
+    if offered(c.page, "[data-action=openWip]") or c.page.locator(".detail-button-container").filter(has_text="WIP").count():
+        raise RuntimeError("the firm page offers the WIP action")
+    return "not offered", "Account", fid, None
 
 
 def j5_merge_firm(c):
@@ -629,6 +694,8 @@ def j5_audit_edit(c):
     open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
     c.page.keyboard.press("Escape")
     if not offered(c.page, ".detail-button-container [data-action=edit]"):
+        refuse_direct(c, "IdentityAudit", [rid], before, "PUT", f"IdentityAudit/{rid}",
+                      {"recordType": "Contact" if before[f"IdentityAudit/{rid}"].get("recordType") != "Contact" else "Account"})
         return "not offered", "IdentityAudit", rid, None
     click_visible(c.page, ".detail-button-container [data-action=edit]")
     settle(c)
@@ -650,6 +717,7 @@ def j5_audit_remove(c):
     before = snapshot(c, "IdentityAudit", [rid])
     open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
     if not offered(c.page, "[data-action=delete]"):
+        refuse_direct(c, "IdentityAudit", [rid], before, "DELETE", f"IdentityAudit/{rid}")
         return "not offered", "IdentityAudit", rid, {"id": rid}
     click_visible(c.page, "[data-action=delete]")
     c.page.click(".modal [data-name=confirm]")
@@ -728,6 +796,108 @@ def j6_request_edit_user(c):
     return "performed", "User", target, {"title": "changed"}
 
 
+# --- J7 admin section (CRM-ACC-001A item 3 and 14) ---------------------------------------
+
+NAV_GROUP = "#navbar .tab-group:has(a.nav-link-group)"
+USERS_LINK = "#navbar a.nav-link[href='#Admin/users']"
+
+
+def nav_entry(c):
+    """The left navigation's Admin section and its one entry, Users: an administrator sees both and
+    the entry is a relative route that opens the user list; anyone else sees neither."""
+    c.page.goto(c.base + "/#", wait_until="load")
+    c.page.wait_for_selector("#navbar .tabs", state="attached", timeout=STEP_MS)
+    settle(c)
+    groups = c.page.locator("#navbar a.nav-link-group:visible").filter(has_text="Admin")
+    if not groups.count():
+        if c.page.locator(f"{USERS_LINK}").count():
+            raise RuntimeError("the Users entry is in the page though the Admin section is not offered")
+        return "not offered", "User", None, None
+    groups.first.click(timeout=STEP_MS)
+    link = c.page.locator(f"{USERS_LINK}:visible")
+    link.first.wait_for(timeout=STEP_MS)
+    if c.page.locator("#navbar li.in-group:visible").count() != 1:
+        raise RuntimeError("the Admin section does not hold exactly one entry")
+    if link.first.get_attribute("href") != "#Admin/users":
+        raise RuntimeError("the Users entry is not the relative route #Admin/users")
+    link.first.click(timeout=STEP_MS)
+    c.page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+    settle(c)
+    return "performed", "User", None, None
+
+
+def users_route(c):
+    """#Admin/users after a refresh: the administrator lands on user administration, others are refused."""
+    if open_screen(c, "Admin/users", "#main .admin-content, #main .list-container") == "denied":
+        return "not offered", "User", None, None
+    c.page.reload(wait_until="load")
+    c.page.wait_for_selector("#main .admin-content, #main .list-container", timeout=STEP_MS)
+    settle(c)
+    if not c.page.url.endswith("#Admin/users"):
+        raise RuntimeError("the route did not survive a refresh")
+    return "performed", "User", None, None
+
+
+def users_api(c):
+    """The user administration API from the signed-in session: creating a user. Refused for a User."""
+    uname = f"br-adm-{slug(c)}-{c.tag}"
+    res = direct_request(c, "POST", "User", {"userName": uname, "lastName": "AdminApi", "type": "regular"})
+    exists = user_exists(c, uname)
+    if res["status"] >= 400:
+        if exists:
+            raise RuntimeError("a refused request created a user")
+        session_usable(c)
+        return "refused", "User", None, None
+    return "performed", "User", res.get("id"), {"userName": uname}
+
+
+def other_host_name(c):
+    """A2: the Admin entry also works under a second name of the same application, resolvable only
+    on the run network. A new browser context signs in under that name (cookies are per host) and
+    opens #Admin/users, which survives a refresh; any request to a host other than that name fails."""
+    if c.kind != "administrator":
+        return "not offered", "User", None, None
+    alt = c.base.replace("//crm-app", "//crm-app-alt", 1)
+    if alt == c.base:
+        raise RuntimeError("the application is not under the expected run-network name")
+    host = alt.split("//", 1)[1]
+    ctx = c.page.context.browser.new_context()
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(STEP_MS)
+        foreign = []
+        page.on("request", lambda r: foreign.append(r.url.split("/")[2]) if r.url.startswith("http")
+                and r.url.split("/")[2] != host else None)
+        page.goto(alt + "/#", wait_until="load")
+        page.fill("#field-userName", c.user)
+        page.fill("#field-password", c.password)
+        page.press("#field-password", "Enter")
+        page.wait_for_selector("#field-userName", state="detached", timeout=STEP_MS)
+        page.goto(alt + "/#Admin/users", wait_until="load")
+        page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+        page.reload(wait_until="load")
+        page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+        if not page.url.startswith(alt) or not page.url.endswith("#Admin/users"):
+            raise RuntimeError("the route did not hold under the second host name")
+        if foreign:
+            raise RuntimeError("a request went to another host while under the second name")
+    finally:
+        ctx.close()
+    return "performed", "User", None, None
+
+
+def admin_page_has_no_frame(c):
+    """The administration page renders no frame to another site and requests no other host."""
+    if open_screen(c, "Admin", "#main .admin-content") == "denied":
+        return "not offered", "User", None, None
+    if c.page.locator("#main iframe").count():
+        raise RuntimeError("the administration page renders a frame")
+    for frame in c.page.frames:
+        if frame != c.page.main_frame and frame.url not in ("", "about:blank"):
+            raise RuntimeError("the administration page holds another document")
+    return "performed", "User", None, None
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -740,10 +910,15 @@ JOURNEY_STEPS = {
     "J5": {"delete-firm-record": j5_delete_firm_record, "delete-contact-record": j5_delete_contact_record,
            "delete-firm-list": j5_delete_firm_list, "delete-contact-list": j5_delete_contact_list,
            "delete-contact-related": j5_delete_contact_related,
+           "delete-enquiry-record": j5_delete_enquiry_record, "delete-enquiry-list": j5_delete_enquiry_list,
+           "wip-absent": j5_wip_absent,
            "merge-firm": j5_merge_firm, "merge-contact": j5_merge_contact, "merge-enquiry": j5_merge_enquiry,
            "unlink-primary-firm": j5_unlink_primary_firm,
            "audit-edit": j5_audit_edit, "audit-remove": j5_audit_remove},
     "J6": {"administration-area": j6_administration, "import-area": j6_import,
            "user-create-screen": j6_user_create_screen, "request-create-user": j6_request_create_user,
            "request-edit-user": j6_request_edit_user},
+    "J7": {"nav-entry": nav_entry, "users-route": users_route, "administer-users-request": users_api,
+           "admin-page-no-frame": admin_page_has_no_frame,
+           "other-host-name": other_host_name},
 }

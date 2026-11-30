@@ -20,16 +20,16 @@ HANDLER = os.path.join(REPO, HANDLER_REL)
 BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
 # The base's relationshipPanels block, byte for byte.
-BASE_RELATIONSHIP_PANELS = '''    "relationshipPanels": {
-        "branches": {
+# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it; this block is the
+# base's branches panel, still byte for byte.
+BASE_RELATIONSHIP_PANELS = '''        "branches": {
             "layout": "listForBranches",
             "create": true,
             "select": true
-        }
-    }'''
+        }'''
 
 ITEM_KEYS = {"name", "text", "handler", "actionFunction", "acl", "aclScope", "style"}
-OPTIONAL_KEYS = {"iconClass"}
+OPTIONAL_KEYS = {"iconClass", "configCheck"}
 ALLOWED_PATHS = {
     "client/custom/src/handlers/account-open-wip.js",
     "custom/Espo/Custom/Resources/metadata/clientDefs/Account.json",
@@ -58,7 +58,7 @@ def check_metadata(doc, raw=None):
     problems = []
     if raw is not None and BASE_RELATIONSHIP_PANELS not in raw:
         problems.append("relationshipPanels is not byte-identical to the base")
-    if set(doc) != {"relationshipPanels", "menu"}:
+    if set(doc) != {"relationshipPanels", "menu", "removeDisabled", "massRemoveDisabled", "mergeDisabled"}:
         problems.append(f"top-level keys: {sorted(doc)}")
     menu = doc.get("menu")
     if not isinstance(menu, dict) or set(menu) != {"detail"}:
@@ -75,7 +75,9 @@ def check_metadata(doc, raw=None):
         problems.append(f"item keys: {sorted(keys)}")
     for key, value in {"name": "openWip", "text": "Open WIP / Revenue", "actionFunction": "openWip",
                        "acl": "read", "aclScope": "Account", "style": "default",
-                       "handler": "custom:handlers/account-open-wip"}.items():
+                       "handler": "custom:handlers/account-open-wip",
+                       # CRM-ACC-001A item 12: hidden for every user until the setting is set
+                       "configCheck": "wipActionOffered"}.items():
         if item.get(key) != value:
             problems.append(f"item {key} is {item.get(key)!r}")
     for key in ("link", "url", "data"):
@@ -218,13 +220,25 @@ class TestClientDefs(unittest.TestCase):
                                  capture_output=True, text=True)
             if res.returncode == 0:  # the base commit is present in this checkout
                 self.assertIn(BASE_RELATIONSHIP_PANELS, res.stdout)
-                self.assertEqual(json.loads(res.stdout)["relationshipPanels"],
-                                 json.loads(read(CLIENTDEFS))["relationshipPanels"])
+                self.assertEqual(json.loads(res.stdout)["relationshipPanels"]["branches"],
+                                 json.loads(read(CLIENTDEFS))["relationshipPanels"]["branches"])
 
     def test_handler_resolves_to_the_new_file(self):
         item = json.loads(read(CLIENTDEFS))["menu"]["detail"]["buttons"][0]
         self.assertEqual(handler_path_for(item["handler"]), HANDLER)
         self.assertTrue(os.path.isfile(HANDLER))
+
+    def test_the_action_is_hidden_because_its_setting_is_absent(self):
+        """CRM-ACC-001A item 12: configCheck (client/lib/original/espo-main.js checkActionAvailability)
+        hides the item when the setting is falsy; no file of the product sets it."""
+        item = json.loads(read(CLIENTDEFS))["menu"]["detail"]["buttons"][0]
+        self.assertEqual(item["configCheck"], "wipActionOffered")
+        for rel in ("config/settings.json", "config/release-settings.json"):
+            with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
+                self.assertNotIn("wipActionOffered", fh.read())
+        doc = json.loads(read(CLIENTDEFS))
+        del doc["menu"]["detail"]["buttons"][0]["configCheck"]
+        self.assertNotEqual(check_metadata(doc), [])  # offering it again is detected
 
     def test_item_carries_no_url(self):
         text = read(CLIENTDEFS)

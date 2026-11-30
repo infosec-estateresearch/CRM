@@ -1,6 +1,12 @@
 {
+    "exportDisabled": true,
     "actions": {
         "merge": {
+            "disabled": true
+        }
+    },
+    "massActions": {
+        "delete": {
             "disabled": true
         }
     }

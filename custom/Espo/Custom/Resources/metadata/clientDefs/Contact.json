@@ -1,0 +1,11 @@
+{
+    "removeDisabled": true,
+    "massRemoveDisabled": true,
+    "mergeDisabled": true,
+    "relationshipPanels": {
+        "accounts": {
+            "removeDisabled": true,
+            "unlinkDisabled": true
+        }
+    }
+}

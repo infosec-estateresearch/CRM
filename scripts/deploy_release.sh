@@ -211,15 +211,19 @@ check_setting_value() {
 # known_setting_php <name>: the PHP that prints "true" when the platform in the image knows the
 # setting: it is in application/Espo/Resources/defaults/config.php, or the platform's cleanup code
 # (Classes/Jobs/Cleanup.php, Classes/Cleanup/Audit.php) reads it with a default of its own
-# (cleanupAuthLogPeriod is one: read there, absent from the defaults). A name in neither is not
+# (cleanupAuthLogPeriod is one: read there, absent from the defaults), or it is a setting the
+# platform lists in defaults/systemConfig.php (adminPanelIframeDisabled, authAnotherUserDisabled
+# have no default). A name in none of these is not
 # known. tests/unit/test_platform_reference.py runs this snippet against the pinned sources.
 known_setting_php() {
     local name=$1
     printf '%s' "\$d = include 'application/Espo/Resources/defaults/config.php'; " \
         "\$c = (string) @file_get_contents('application/Espo/Classes/Jobs/Cleanup.php') . " \
         "(string) @file_get_contents('application/Espo/Classes/Cleanup/Audit.php'); " \
+        "\$s = (string) @file_get_contents('application/Espo/Resources/defaults/systemConfig.php'); " \
         "\$n = 'get(' . chr(39) . '$name' . chr(39); " \
-        "echo var_export(array_key_exists('$name', \$d) || strpos(\$c, \$n) !== false, true);"
+        "\$q = chr(39) . '$name' . chr(39) . ',';" \
+        "echo var_export(array_key_exists('$name', \$d) || strpos(\$c, \$n) !== false || strpos(\$s, \$q) !== false, true);"
 }
 
 apply_release_settings() {

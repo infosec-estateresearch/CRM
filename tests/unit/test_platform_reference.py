@@ -392,7 +392,8 @@ class TestPlatformReference(unittest.TestCase):
         with open(os.path.join(REPO, "config", "release-settings.json"), encoding="utf-8") as fh:
             names = [s["name"] for s in json.load(fh)["settings"]]
         self.assertEqual(names, ["cleanupDeletedRecords", "cleanupAudit", "cleanupActionHistoryPeriod",
-                                 "cleanupAuthLogPeriod"])
+                                 "cleanupAuthLogPeriod", "adminExtensionUpload", "authAnotherUserDisabled",
+                                 "adminPanelIframeDisabled", "exportDisabled"])
         for name in names:
             with self.subTest(setting=name):
                 self.assertEqual(self.known(name), "true")

@@ -77,6 +77,14 @@ class Recorder:
         page.on("requestfailed", lambda r: self.events.append(
             {"kind": "requestfailed", "text": f"{r.method} {urllib.parse.urlparse(r.url).path}"}))
         page.on("response", self._response)
+        page.on("request", self._request)
+
+    def _request(self, r):
+        """CRM-ACC-001A item 14: a request to any host other than the application is an event no
+        declaration accepts, so the step fails."""
+        parts = urllib.parse.urlparse(r.url)
+        if parts.scheme in ("http", "https") and parts.netloc != urllib.parse.urlparse(self.base).netloc:
+            self.events.append({"kind": "foreign-request", "text": f"{r.method} {parts.hostname}"})
 
     def _response(self, r):
         path = urllib.parse.urlparse(r.url).path
@@ -161,6 +169,7 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin, results, st
             page.set_default_timeout(STEP_TIMEOUT_MS)
             rec = Recorder(page, base)
             c = journeys.Ctx(page, base, tag, kind, acct["userName"], admin)
+            c.password = password  # used only by the other-host-name step; never written to evidence
             try:
                 sign_in(page, base, acct["userName"], password)
                 login_error = None

@@ -97,7 +97,7 @@ class TestMatrix(unittest.TestCase):
                       "unlink_other_side", "bulk_link", "mass_update", "delete", "mass_delete", "merge",
                       "csv_import", "supplied_id", "retire", "supersede", "cleanup_job"):
             self.assertIn(route, matrix.ROUTES)
-        self.assertEqual(matrix.KINDS, ["admin", "staff", "intake", "manager", "import"])
+        self.assertEqual(matrix.KINDS, ["admin", "user", "import"])
 
     def test_kinds_are_the_roles_of_the_access_config(self):
         by_name = roles()
@@ -147,14 +147,14 @@ class TestRoles(unittest.TestCase):
             for scope in ("Account", "Contact"):
                 self.assertEqual(role["data"][scope]["delete"], "no", f"{name} {scope}")
 
-    def test_the_manager_still_deletes_enquiries_and_activities(self):
-        data = roles()["ER Manager"]["data"]
-        self.assertEqual(data["Opportunity"]["delete"], "all")
+    def test_the_user_deletes_activities_but_never_enquiries(self):
+        data = roles()["ER User"]["data"]
+        self.assertEqual(data["Opportunity"]["delete"], "no")
         for scope in ("Call", "Meeting", "Task"):
             self.assertEqual(data[scope]["delete"], "all")
 
-    def test_no_other_role_level_of_the_manager_changed(self):
-        data = roles()["ER Manager"]["data"]
+    def test_no_other_role_level_of_the_user_changed(self):
+        data = roles()["ER User"]["data"]
         self.assertEqual({k: data["Contact"][k] for k in ("create", "read", "edit", "stream")},
                          {"create": "yes", "read": "all", "edit": "all", "stream": "all"})
 
@@ -357,7 +357,8 @@ class TestIdentityPhp(unittest.TestCase):
             self.assertEqual(self.outcome(name), "Forbidden", name)
         self.assertEqual(self.result["remove_Account_rows_left"], "1")
         self.assertEqual(self.result["remove_Contact_rows_left"], "1")
-        self.assertEqual(self.outcome("remove.Opportunity_is_not_an_identity_record"), "ok")
+        # CRM-ACC-001A item 2: an enquiry is not an identity record, but no enquiry is deleted either
+        self.assertEqual(self.outcome("remove.Opportunity_is_not_an_identity_record"), "Forbidden")
 
     def test_creation_works_for_every_account_and_a_supplied_identifier_is_never_used(self):
         # P4: the platform has assigned the identifier before the before-save hook runs; creating must work.
@@ -692,6 +693,10 @@ class TestReleaseSettings(unittest.TestCase):
         self.assertEqual(found["cleanupAudit"], ("bool", False))
         self.assertEqual(found["cleanupActionHistoryPeriod"], ("string", "6 months"))
         self.assertEqual(found["cleanupAuthLogPeriod"], ("string", "13 months"))
+        self.assertEqual(found["adminExtensionUpload"], ("bool", False))
+        self.assertEqual(found["authAnotherUserDisabled"], ("bool", True))
+        self.assertEqual(found["adminPanelIframeDisabled"], ("bool", True))
+        self.assertEqual(found["exportDisabled"], ("bool", True))
 
     def test_a_relaxed_or_malformed_file_is_refused(self):
         good = load(REPO, "config", "release-settings.json")
@@ -707,6 +712,10 @@ class TestReleaseSettings(unittest.TestCase):
             "history 12 months": mutate(lambda d: d["settings"][2].update(value="12 months")),
             "sign-in 6 months": mutate(lambda d: d["settings"][3].update(value="6 months")),
             "setting missing": mutate(lambda d: d["settings"].pop(0)),
+            "extension upload on": mutate(lambda d: d["settings"][4].update(value=True)),
+            "impersonation on": mutate(lambda d: d["settings"][5].update(value=False)),
+            "vendor frame on": mutate(lambda d: d["settings"][6].update(value=False)),
+            "vendor frame missing": mutate(lambda d: d["settings"].pop(6)),
             "setting twice": mutate(lambda d: d["settings"].append(dict(d["settings"][0]))),
             "wrong type": mutate(lambda d: d["settings"][0].update(type="string")),
             "extra key": mutate(lambda d: d["settings"][0].update(secret="x")),
@@ -747,7 +756,8 @@ case "$*" in
         if [ "$name" = "${FAKE_UNKNOWN:-%none%}" ]; then printf false; else printf true; fi ;;
     *"data/config.php"*)
         case "$name" in
-            cleanupDeletedRecords|cleanupAudit) val=false ;;
+            cleanupDeletedRecords|cleanupAudit|adminExtensionUpload) val=false ;;
+            authAnotherUserDisabled|adminPanelIframeDisabled|exportDisabled) val=true ;;
             cleanupActionHistoryPeriod) val="'6 months'" ;;
             cleanupAuthLogPeriod) val="'13 months'" ;;
             *) val=NULL ;;
@@ -788,9 +798,13 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         sets = [c.split("config:set ", 1)[1] for c in calls if "config:set" in c]
         self.assertEqual(sets, ["cleanupDeletedRecords false --type=bool", "cleanupAudit false --type=bool",
                                 "cleanupActionHistoryPeriod 6 months --type=string",
-                                "cleanupAuthLogPeriod 13 months --type=string"])
-        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 4)
-        self.assertEqual(len([c for c in calls if "data/config.php" in c and "array_key_exists" not in c]), 4)
+                                "cleanupAuthLogPeriod 13 months --type=string",
+                                "adminExtensionUpload false --type=bool",
+                                "authAnotherUserDisabled true --type=bool",
+                                "adminPanelIframeDisabled true --type=bool",
+                                "exportDisabled true --type=bool"])
+        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 8)
+        self.assertEqual(len([c for c in calls if "data/config.php" in c and "array_key_exists" not in c]), 8)
 
     def test_a_wrong_read_back_fails_the_deploy(self):
         for name, wrong in (("cleanupDeletedRecords", "true"), ("cleanupDeletedRecords", "'false'"),

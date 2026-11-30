@@ -4,8 +4,15 @@
             "layout": "listForBranches",
             "create": true,
             "select": true
+        },
+        "contacts": {
+            "removeDisabled": true,
+            "unlinkDisabled": true
         }
     },
+    "removeDisabled": true,
+    "massRemoveDisabled": true,
+    "mergeDisabled": true,
     "menu": {
         "detail": {
             "buttons": [
@@ -16,7 +23,8 @@
                     "actionFunction": "openWip",
                     "acl": "read",
                     "aclScope": "Account",
-                    "style": "default"
+                    "style": "default",
+                    "configCheck": "wipActionOffered"
                 }
             ]
         }

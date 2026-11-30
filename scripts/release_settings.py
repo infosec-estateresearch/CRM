@@ -31,6 +31,12 @@ REQUIRED = {
     "cleanupAudit": ("bool", False),
     "cleanupActionHistoryPeriod": ("string", "6 months"),
     "cleanupAuthLogPeriod": ("string", "13 months"),
+    # CRM-ACC-001A items 11 and 14: no extension upload, no impersonation, no vendor frame.
+    "adminExtensionUpload": ("bool", False),
+    "authAnotherUserDisabled": ("bool", True),
+    "adminPanelIframeDisabled": ("bool", True),
+    # Item 2: bulk export off for users (Tools/Export/Service.php; an administrator bypasses this setting).
+    "exportDisabled": ("bool", True),
 }
 
 

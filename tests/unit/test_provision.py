@@ -64,16 +64,16 @@ def synthetic_users():
     return [
         {"sfId": "ZZZTEST00000001AAA", "userName": "staff.one", "firstName": "Alex",
          "lastName": "Testperson", "emailAddress": "staff.one@example.test", "isActive": True,
-         "teams": ["Enquiries"], "roles": ["ER Staff"]},
+         "teams": ["Enquiries"], "roles": ["ER User"]},
         {"sfId": "ZZZTEST00000002AAA", "userName": "intake.one", "firstName": "Sam",
          "lastName": "Sampleton", "emailAddress": "intake.one@example.test", "isActive": True,
-         "teams": ["Ancillary intake"], "roles": ["ER Intake"]},
+         "teams": ["Ancillary intake"], "roles": ["ER User"]},
         {"sfId": "ZZZTEST00000003AAA", "userName": "former.one", "firstName": "Jo",
          "lastName": "Formerly", "emailAddress": "former.one@example.test", "isActive": False,
-         "teams": [], "roles": ["ER Staff"]},
+         "teams": [], "roles": ["ER User"]},
         {"sfId": "ZZZTEST00000004AAA", "userName": "shared.intake", "firstName": "",
          "lastName": "Shared Intake", "emailAddress": "", "isActive": True,
-         "teams": ["Enquiries"], "roles": ["ER Intake"]},
+         "teams": ["Enquiries"], "roles": ["ER User"]},
     ]
 
 
@@ -297,13 +297,13 @@ class TestProvisionAccess(TmpDir):
         self.assertEqual(sorted(t["name"] for t in fake.records["Team"].values()),
                          ["Ancillary intake", "Enquiries", "Firm management"])
         roles = {r["name"]: r for r in fake.records["Role"].values()}
-        self.assertEqual(sorted(roles), ["ER Import", "ER Intake", "ER Manager", "ER Staff"])
-        self.assertEqual(roles["ER Staff"]["data"]["Opportunity"]["edit"], "own")
+        self.assertEqual(sorted(roles), ["ER Import", "ER User"])
+        self.assertEqual(roles["ER User"]["data"]["Opportunity"]["edit"], "all")
         api = fake.by_user_name("er-import")
         self.assertEqual((api["type"], api["authMethod"], api["isActive"]), ("api", "ApiKey", True))
         self.assertEqual(api["rolesIds"], [roles["ER Import"]["id"]])
         self.assertNotIn("password", fake.writes()[-1]["data"])
-        self.assertEqual(json.loads(out)["role"]["created"], 4)
+        self.assertEqual(json.loads(out)["role"]["created"], 2)
 
     def test_api_key_goes_only_to_a_new_0600_file(self):
         fake = FakeEspo()
@@ -360,7 +360,7 @@ class TestProvisionAccess(TmpDir):
         self.assertFalse(os.path.lexists(self.path("key2.env")))
         counts = json.loads(out)
         self.assertEqual(counts["team"], {"created": 0, "updated": 0, "unchanged": 3})
-        self.assertEqual(counts["role"], {"created": 0, "updated": 0, "unchanged": 4})
+        self.assertEqual(counts["role"], {"created": 0, "updated": 0, "unchanged": 2})
         self.assertEqual(counts["apiUser"], {"created": 0, "updated": 0, "unchanged": 1})
         self.assertNotIn(API_KEY_SENTINEL, out + err)
 
@@ -369,14 +369,14 @@ class TestProvisionAccess(TmpDir):
         fake = FakeEspo(drop_unknown=True)
         self.assertEqual(self.provision_access(fake)[0], 0)
         role_writes = [c for c in fake.writes() if c["path"].startswith("Role")]
-        self.assertEqual(len(role_writes), 4)
+        self.assertEqual(len(role_writes), 2)
         self.assertFalse([c for c in role_writes if "info" in c["data"]])
         fake.calls.clear()
         code, out, err = self.provision_access(fake, "key2.env")
         self.assertEqual(code, 0, err)
         self.assertEqual(fake.writes(), [])
         self.assertNotIn("info", err)
-        self.assertEqual(json.loads(out)["role"], {"created": 0, "updated": 0, "unchanged": 4})
+        self.assertEqual(json.loads(out)["role"], {"created": 0, "updated": 0, "unchanged": 2})
 
     def test_settings_are_set_once_with_only_the_differing_keys(self):
         # CRM-008 change 2.
@@ -385,9 +385,10 @@ class TestProvisionAccess(TmpDir):
         self.assertEqual(code, 0, err)
         puts = [c for c in fake.writes() if c["path"] == "Settings"]
         self.assertEqual([c["method"] for c in puts], ["PUT"])
-        self.assertEqual(puts[0]["data"], {"currencyList": ["GBP"], "defaultCurrency": "GBP",
-                                           "baseCurrency": "GBP",
-                                           "phoneNumberInternational": False})
+        self.assertEqual({k: v for k, v in puts[0]["data"].items() if k != "tabList"},
+                         {"currencyList": ["GBP"], "defaultCurrency": "GBP", "baseCurrency": "GBP",
+                          "phoneNumberInternational": False})
+        self.assertIn("tabList", puts[0]["data"])  # CRM-ACC-001A item 3
         self.assertEqual(fake.settings["language"], "en_US")
         self.assertEqual(json.loads(out)["settings"], {"created": 0, "updated": 1, "unchanged": 0})
         fake.calls.clear()
@@ -398,7 +399,8 @@ class TestProvisionAccess(TmpDir):
 
     def test_settings_partial_drift_sends_only_that_key(self):
         fake = FakeEspo(settings={"currencyList": ["GBP"], "defaultCurrency": "GBP",
-                                  "baseCurrency": "GBP", "phoneNumberInternational": True})
+                                  "baseCurrency": "GBP", "phoneNumberInternational": True,
+                                  "tabList": provision_access.load_settings()["tabList"]})
         code, _, err = self.provision_access(fake)
         self.assertEqual(code, 0, err)
         puts = [c["data"] for c in fake.writes() if c["path"] == "Settings"]
@@ -419,7 +421,7 @@ class TestProvisionAccess(TmpDir):
     def test_drift_is_corrected_by_name_with_only_the_changed_attributes(self):
         fake = FakeEspo()
         self.provision_access(fake)
-        staff = next(r for r in fake.records["Role"].values() if r["name"] == "ER Staff")
+        staff = next(r for r in fake.records["Role"].values() if r["name"] == "ER User")
         staff["data"]["Account"]["delete"] = "all"
         staff["exportPermission"] = "yes"
         fake.calls.clear()
@@ -477,11 +479,11 @@ class TestProvisionAccess(TmpDir):
 
 
 class TestDashboardTemplates(TmpDir):
-    """CRM-005: the ER Staff dashboard template ("My open tasks" plus Calendar) is
+    """CRM-005: the ER User dashboard template ("My open tasks" plus Calendar) is
     ensured by name; it is deployed to its team only with --deploy-dashboards."""
 
     def template(self, fake):
-        found = [t for t in fake.records["DashboardTemplate"].values() if t["name"] == "ER Staff"]
+        found = [t for t in fake.records["DashboardTemplate"].values() if t["name"] == "ER User"]
         self.assertEqual(len(found), 1)
         return found[0]
 
@@ -539,7 +541,7 @@ class TestDashboardTemplates(TmpDir):
 
     def test_invalid_templates_are_refused_before_any_http(self):
         for label, mutate in (
-                ("unknown team", lambda t: t.update(deployToTeams=["ER Staff team"])),
+                ("unknown team", lambda t: t.update(deployToTeams=["ER User team"])),
                 ("options for no dashlet", lambda t: t["dashletsOptions"].update(dX={})),
                 ("dashlet without id", lambda t: t["layout"][0]["layout"][0].pop("id")),
                 ("unknown key", lambda t: t.update(isDefault=True))):
@@ -602,7 +604,7 @@ class TestProvisionUsers(UsersBase):
             self.assertNotIn(self.fake.passwords[users[name]["id"]],
                              {r[2] for r in rows[1:]})
         self.assertEqual(json.loads(out)["passwordsIssued"], 2)
-        staff_role = next(r for r in self.fake.records["Role"].values() if r["name"] == "ER Staff")
+        staff_role = next(r for r in self.fake.records["Role"].values() if r["name"] == "ER User")
         self.assertEqual(users["staff.one"]["rolesIds"], [staff_role["id"]])
 
     def test_csv_is_0600_even_with_a_permissive_umask(self):
@@ -632,13 +634,13 @@ class TestProvisionUsers(UsersBase):
         passwords = dict(self.fake.passwords)
         users = synthetic_users()
         users[0].update(lastName="Renamed", isActive=False, teams=["Firm management"],
-                        roles=["ER Manager"], emailAddress="STAFF.ONE@example.test")
+                        roles=["ER User"], emailAddress="STAFF.ONE@example.test")
         self.fake.calls.clear()
         code, _, err = self.provision_users(self.fake, users, "pw2.csv", "--legacy-shared", LEGACY)
         self.assertEqual(code, 0, err)
         writes = self.fake.writes()
         self.assertEqual(len(writes), 1)
-        self.assertEqual(set(writes[0]["data"]), {"lastName", "isActive", "teamsIds", "rolesIds"})
+        self.assertEqual(set(writes[0]["data"]), {"lastName", "isActive", "teamsIds"})
         self.assertEqual(self.fake.passwords, passwords)
         self.assertFalse(self.fake.by_user_name("staff.one")["isActive"])
         self.assertFalse(os.path.lexists(self.path("pw2.csv")))

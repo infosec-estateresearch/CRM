@@ -22,7 +22,7 @@ import browser_assurance as ba  # noqa: E402
 import browser_assurance_core as core  # noqa: E402
 import browser_assurance_runner as runner  # noqa: E402
 
-KINDS = ["administrator", "er-staff", "er-intake", "er-manager"]
+KINDS = ["administrator", "user"]
 P = "crm-browser-abcd1234"
 SUBNET = "10.%d.5.0/24" % 210  # built, not written: the repository policy forbids literal addresses
 
@@ -32,7 +32,7 @@ def event(kind, **kw):
 
 
 class DataTests(unittest.TestCase):
-    def test_shipped_data_declares_all_four_kinds_for_every_step(self):
+    def test_shipped_data_declares_both_kinds_for_every_step(self):
         accounts = core.load_accounts()
         self.assertEqual([a["kind"] for a in accounts], KINDS)
         doc = core.load_expectations(KINDS)
@@ -45,7 +45,7 @@ class DataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "e.json")
             step = {"id": "s", "entity": "Account", "expect": {k: "performed" for k in KINDS}, "declarations": []}
-            for mutate in (lambda s: s["expect"].pop("er-manager"), lambda s: s["expect"].update({"er-staff": "maybe"})):
+            for mutate in (lambda s: s["expect"].pop("user"), lambda s: s["expect"].update({"administrator": "maybe"})):
                 s = json.loads(json.dumps(step))
                 mutate(s)
                 with open(path, "w") as fh:
@@ -350,8 +350,8 @@ class RunTests(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(tmp) if n.startswith("crm-browser-")], [])
         manifest = json.loads(pathlib.Path(out, "manifest.json").read_text())
         self.assertEqual(manifest["commit"], "uncommitted")
-        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6"])
-        self.assertEqual(len(manifest["steps"]), 4 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
+        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7"])
+        self.assertEqual(len(manifest["steps"]), 2 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
         self.assertNotIn("manifest.json", manifest["files"])
 
     def test_failed_runner_exits_nonzero_and_still_tears_down(self):
@@ -430,7 +430,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_removed_changed_added_and_substituted_files_are_rejected(self):
         self.make()
-        a, b = "J1/administrator/create-firm.json", "J1/er-staff/create-firm.json"
+        a, b = "J1/administrator/create-firm.json", "J1/user/create-firm.json"
         os.remove(os.path.join(self.out, a))
         self.assertTrue(any("removed" in p for p in self.problems()))
         self.make()
@@ -445,10 +445,10 @@ class VerifyTests(unittest.TestCase):
 
     def test_incomplete_failed_and_fault_evidence_is_rejected(self):
         self.make()
-        self.edit_manifest(lambda d: d["steps"].pop("J6/er-intake/request-edit-user"))
+        self.edit_manifest(lambda d: d["steps"].pop("J6/user/request-edit-user"))
         self.assertTrue(any("missing step" in p for p in self.problems()))
         self.make()
-        self.edit_manifest(lambda d: d["steps"]["J2/er-staff/edit-firm"].update(verdict="failed"))
+        self.edit_manifest(lambda d: d["steps"]["J2/user/edit-firm"].update(verdict="failed"))
         self.assertTrue(any("not passed" in p for p in self.problems()))
         self.make()
         self.edit_manifest(lambda d: d.update(journeys=["J1"]))
@@ -458,7 +458,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_a_changed_expectation_in_the_evidence_is_rejected(self):
         self.make()
-        self.edit_manifest(lambda d: d["steps"]["J5/administrator/merge-firm"].update(observed="not offered", expected="not offered"))
+        self.edit_manifest(lambda d: d["steps"]["J5/administrator/merge-firm"].update(observed="refused", expected="refused"))
         self.assertTrue(any("declared expectation" in p for p in self.problems()))
 
     def test_command_exit_codes(self):
@@ -469,9 +469,9 @@ class VerifyTests(unittest.TestCase):
 
 
 class JourneyDataTests(unittest.TestCase):
-    def test_every_journey_is_declared_for_all_four_kinds_and_implemented(self):
+    def test_every_journey_is_declared_for_both_kinds_and_implemented(self):
         doc = core.load_expectations(KINDS)
-        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6"])
+        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7"])
         for jid, journey in doc["journeys"].items():
             for st in journey["steps"]:
                 self.assertEqual(sorted(st["expect"]), sorted(KINDS))
@@ -498,10 +498,12 @@ class JourneyDataTests(unittest.TestCase):
 
     def test_refusals_are_declared_only_where_the_base_offers_the_control(self):
         steps = {s["id"]: s for s in core.load_expectations(KINDS)["journeys"]["J5"]["steps"]}
-        self.assertEqual(steps["delete-firm-record"]["expect"]["er-staff"], "not offered")
-        self.assertEqual(steps["delete-firm-record"]["expect"]["administrator"], "refused")
-        self.assertEqual(steps["merge-enquiry"]["expect"]["er-manager"], "refused")
-        self.assertEqual(steps["merge-enquiry"]["expect"]["er-intake"], "not offered")
+        # CRM-ACC-001A item 13: no screen offers these to either user type; the server refusal is
+        # proved by a direct request inside the step.
+        self.assertEqual(steps["delete-firm-record"]["expect"]["user"], "not offered")
+        self.assertEqual(steps["delete-firm-record"]["expect"]["administrator"], "not offered")
+        self.assertEqual(steps["merge-enquiry"]["expect"]["user"], "not offered")
+        self.assertEqual(steps["merge-enquiry"]["expect"]["administrator"], "not offered")
 
 
 class FaultTests(unittest.TestCase):
@@ -647,15 +649,14 @@ class GateTwoCorrectionTests(unittest.TestCase):
         def lines(step, kind):
             return [x for d in step["declarations"][kind] for x in d["console"]]
         never = "Server side error 403: Identity records (firms, contacts and their audit history) are never deleted. Retire a firm or contact, or supersede it with a successor."
-        self.assertIn(never, lines(j["J5"]["delete-firm-record"], "administrator"))
-        self.assertIn(never, lines(j["J5"]["delete-contact-related"], "administrator"))
-        self.assertIn("Server side error 403: Mass action 'delete' is disabled for 'Account'.", lines(j["J5"]["delete-firm-list"], "administrator"))
-        self.assertIn("Server side error 403: Action 'merge' is disabled for 'Opportunity'.", lines(j["J5"]["merge-enquiry"], "er-manager"))
-        self.assertIn("Server side error 403: Identity audit records cannot be changed.", lines(j["J5"]["audit-edit"], "administrator"))
-        self.assertIn("Server side error 403: No create access.", lines(j["J6"]["request-create-user"], "er-staff"))
-        self.assertIn("Server side error 403: No edit access.", lines(j["J6"]["request-edit-user"], "er-intake"))
-        self.assertEqual(j["J6"]["request-create-user"]["declarations"]["er-staff"][0]["pageerrors"], [])
-        self.assertEqual(j["J5"]["audit-edit"]["declarations"]["administrator"][0]["pageerrors"], ["error"])
+        # CRM-ACC-001A: the J5 actions are no longer offered, so their browser refusals are not declared;
+        # the refusals are proved by direct requests (refuse_direct) and tested below.
+        for sid in ("delete-firm-record", "delete-contact-related", "delete-firm-list", "merge-enquiry", "audit-edit"):
+            self.assertEqual(j["J5"][sid]["declarations"], {}, sid)
+        self.assertIn("Server side error 403: No create access.", lines(j["J6"]["request-create-user"], "user"))
+        self.assertIn("Server side error 403: No edit access.", lines(j["J6"]["request-edit-user"], "user"))
+        self.assertIn("Server side error 403: No create access.", lines(j["J7"]["administer-users-request"], "user"))
+        self.assertEqual(j["J6"]["request-create-user"]["declarations"]["user"][0]["pageerrors"], [])
 
     def test_every_server_refusal_declares_both_console_lines(self):
         for journey in self.steps().values():
@@ -668,11 +669,10 @@ class GateTwoCorrectionTests(unittest.TestCase):
 
     def test_base_behaviour_is_declared_not_labelled_not_offered(self):
         j = {s["id"]: s for s in self.steps()["J5"]["steps"]}
-        for sid in ("delete-firm-list", "delete-contact-list", "audit-edit", "audit-remove", "delete-contact-related"):
-            self.assertEqual(j[sid]["expect"]["administrator"], "refused", sid)
-            self.assertEqual(j[sid]["expect"]["er-manager"], "not offered", sid)
-        for kind in KINDS:
-            self.assertEqual(j["unlink-primary-firm"]["expect"][kind], "refused")
+        for sid in ("delete-firm-list", "delete-contact-list", "audit-edit", "audit-remove", "delete-contact-related",
+                    "unlink-primary-firm"):
+            for kind in KINDS:
+                self.assertEqual(j[sid]["expect"][kind], "not offered", (sid, kind))
         j4 = {s["id"]: s for s in self.steps()["J4"]["steps"]}
         self.assertEqual(set(j4["branches-panel"]["expect"].values()), {"not offered"})
         self.assertNotIn("delete-branch-related", j)
@@ -721,14 +721,15 @@ class GateTwoCorrectionTests(unittest.TestCase):
             def query_selector(self, sel): return None
             def inner_text(self, sel): return j.DENIED
             def wait_for_timeout(self, ms): pass
-        c = j.Ctx(Page(), "http://x", "t", "er-staff", "u", None)
+        c = j.Ctx(Page(), "http://x", "t", "user", "u", None)
         self.assertEqual(j.open_screen(c, "Admin", "#main .admin-content"), "denied")
 
     def test_every_step_starts_from_a_blank_page(self):
         src = pathlib.Path(REPO, "scripts", "browser_assurance_runner.py").read_text()
         self.assertLess(src.index('page.goto("about:blank")'), src.index("rec.reset()"))
 
-    def test_the_vendor_frame_is_disabled_in_the_runs_own_stack_only(self):
+    def test_the_vendor_frame_comes_from_the_product_configuration_not_the_command(self):
+        """CRM-ACC-001A item 14: the command sets no setting of its own; the product file sets it."""
         fake = FakeDocker()
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
@@ -736,9 +737,10 @@ class GateTwoCorrectionTests(unittest.TestCase):
                 mock.patch.object(ba.tempfile, "tempdir", tmp), contextlib.redirect_stderr(io.StringIO()):
             ba.main(["run", "--out", os.path.join(tmp, "out"), "--journey", "J1"])
         cmds = [" ".join(c) for c in fake.calls if "adminPanelIframeDisabled" in " ".join(c)]
-        self.assertEqual(len(cmds), 1)
-        self.assertIn("exec -T crm-app", cmds[0])
+        self.assertEqual(len(cmds), 1)  # applied once, from config/release-settings.json
         self.assertIn("adminPanelIframeDisabled true --type=bool", cmds[0])
+        src = pathlib.Path(REPO, "scripts", "browser_assurance.py").read_text()
+        self.assertNotIn("config:set adminPanelIframeDisabled", src)
         self.assertNotIn("adminPanelIframeUrl", " ".join(" ".join(c) for c in fake.calls))
 
 
@@ -1033,7 +1035,7 @@ class WorkOrderItemTests(unittest.TestCase):
             goto=lambda *a, **k: calls.append("goto"), wait_for_selector=lambda *a, **k: None,
             locator=lambda sel: types.SimpleNamespace(count=lambda: 0),
             evaluate=lambda *a: {"status": 403})
-        c = types.SimpleNamespace(page=page, base="http://x", admin=admin, tag="t", kind="er-staff",
+        c = types.SimpleNamespace(page=page, base="http://x", admin=admin, tag="t", kind="user",
                                   tracker=types.SimpleNamespace(pending=set()), user="u", fx={})
         with mock.patch.object(jr, "make_record", lambda *a: "t1"), mock.patch.object(jr, "settle", lambda c: None):
             self.assertEqual(jr.j6_request_edit_user(c)[0], "refused")

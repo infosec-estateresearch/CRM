@@ -58,7 +58,7 @@ ROLE_ATTRIBUTES = ("data", "fieldData") + ROLE_PERMISSIONS
 # Keys allowed in roles.json that are never sent or compared (CRM-008 change 8).
 ROLE_DOC_KEYS = ("info",)
 # Settings managed from config/settings.json (CRM-008 change 2).
-SETTINGS_KEYS = ("currencyList", "defaultCurrency", "baseCurrency", "phoneNumberInternational")
+SETTINGS_KEYS = ("currencyList", "defaultCurrency", "baseCurrency", "phoneNumberInternational", "tabList")
 # DashboardTemplate attributes managed from config/access/dashboards.json (CRM-005).
 DASHBOARD_ATTRIBUTES = ("layout", "dashletsOptions")
 DASHBOARD_KEYS = {"name", "deployToTeams"} | set(DASHBOARD_ATTRIBUTES)
