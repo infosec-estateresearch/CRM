@@ -75,7 +75,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
 2. **Get and verify the bundle** ([RELEASE.md](RELEASE.md)). Note its sha256 from the build host.
 3. **Deploy.** Credentials are exported only in this subshell. `deploy_release.sh` strips every env-file name before it runs `up.sh` and `deploy_custom.sh`, which refuse to run with one set.
    ```sh
-   ( export CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...          # the EspoCRM admin; never stored
+   ( export CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...          # the administrator tooling account er-tooling and its private secret file (docs/ACCESS.md §9)
      export CRM_PROVISION_KEY_FILE=/root/crm-beta-import-key.env   # must not exist yet
      scripts/deploy_release.sh beta crm-release-<short>.tar.gz --sha256 <hex> )
    ```
@@ -92,7 +92,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
    - runs the beta-safe acceptance suite;
    - writes the sanitised `deploy-report-<stamp>.json` (`0600`).
 
-   **Provisioning and acceptance are mandatory (CRM-007R).** The deploy refuses to start, before step 1, unless `CRM_ADMIN_USERNAME`, `CRM_ADMIN_PASSWORD` and `CRM_PROVISION_KEY_FILE` (a file that does not exist yet) are set; with `--upgrade`, or whenever it is set, `CRM_BETA_SAFE_KEY_FILE` must name an existing key file. There is no skip: the report is written only when provisioning is `done` and acceptance `passed`. The base URL is not an input: the deploy uses `http://127.0.0.1:<CRM_BETA_APP_PORT>` read from the checked env file (`check_access.py beta --base-url`) and ignores any `CRM_BASE_URL` in the environment.
+   **Provisioning and acceptance are mandatory (CRM-007R).** The deploy refuses to start, before step 1, unless `CRM_TOOL_USERNAME`, `CRM_TOOL_SECRET_FILE` and `CRM_PROVISION_KEY_FILE` (a file that does not exist yet) are set; with `--upgrade`, or whenever it is set, `CRM_BETA_SAFE_KEY_FILE` must name an existing key file. There is no skip: the report is written only when provisioning is `done` and acceptance `passed`. The base URL is not an input: the deploy uses `http://127.0.0.1:<CRM_BETA_APP_PORT>` read from the checked env file (`check_access.py beta --base-url`) and ignores any `CRM_BASE_URL` in the environment.
 4. **Upgrade.** Add `--upgrade`. The `ER Import` user already exists, so no new key file is written. Point the suite at the existing key with `CRM_BETA_SAFE_KEY_FILE=/root/crm-beta-import-key.env`.
 5. **Named users** come from `crm-load users` and `scripts/provision_users.py beta` (CRM-003, [ACCESS.md](ACCESS.md)).
 
@@ -105,7 +105,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
   - it holds exactly one `CRM_IMPORT_API_KEY=` or `CRM_LOAD_API_KEY=` line;
   - the key never comes from the command line.
 - The role check alone reads as the EspoCRM admin (CRM-009-G). `Role` is an administration entity: no ACL role can grant an API-key user read on it (the key gets 401/403).
-  - The credentials come from `CRM_ADMIN_USERNAME` and `CRM_ADMIN_PASSWORD` in the environment; `deploy_release.sh` requires them and passes them to the suite through the environment.
+  - The credentials come from `CRM_TOOL_USERNAME` and `CRM_TOOL_SECRET_FILE` in the environment; `deploy_release.sh` requires them and passes them to the suite through the environment.
   - If either is missing, the role check **fails**; it never skips.
   - The admin reader sends GET only, and only to `Role`. The credentials are never printed, logged, put in argv or kept after the role check.
   - Every other check uses the API key.
@@ -116,13 +116,12 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
   - `siteUrl` is `https://…`;
   - no Account name contains the synthetic marker `SENTINEL-7f3a`, reported as a count only.
 
-Run it by hand. Export the admin credentials first: a `read -s` prompt keeps the password out of argv and shell history.
+Run it by hand. Name the administrator tooling account and its private secret file first (no password is typed or exported).
 ```sh
-export CRM_ADMIN_USERNAME=admin
-read -rs -p 'admin password: ' CRM_ADMIN_PASSWORD; echo; export CRM_ADMIN_PASSWORD
+export CRM_TOOL_USERNAME=er-tooling CRM_TOOL_SECRET_FILE=/root/crm-access/er-tooling.secret   # docs/ACCESS.md §9
 CRM_BASE_URL=http://127.0.0.1:<CRM_BETA_APP_PORT> CRM_BETA_SAFE_KEY_FILE=/root/crm-beta-import-key.env \
   python3 -B -m unittest discover -s tests/acceptance -p test_beta_safe.py -v
-unset CRM_ADMIN_PASSWORD
+unset CRM_TOOL_USERNAME CRM_TOOL_SECRET_FILE
 ```
 `deploy_release.sh` treats a skipped suite as a failure.
 

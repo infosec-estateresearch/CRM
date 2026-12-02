@@ -4,7 +4,7 @@ Run against the crm-dev stack with the CRM-003 customisation deployed, from the
 repository root:
 
     export CRM_BASE_URL=http://<CRM_BIND_IP>:8180
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...     # never stored
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...     # never stored
     export CRM_ACCESS_OUTPUT_DIR=/root/crm-003-acceptance     # existing directory, mode 0700
     python3 -m unittest discover -s tests/acceptance -p test_access.py -v
 
@@ -39,7 +39,7 @@ import provision_access  # noqa: E402
 import provision_users  # noqa: E402
 
 ENV_OUTPUT_DIR = "CRM_ACCESS_OUTPUT_DIR"
-REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_PASSWORD, ENV_OUTPUT_DIR)
+REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_SECRET_FILE, ENV_OUTPUT_DIR)
 
 STAFF, INTAKE, FORMER, LEAVER = "acc.staff", "acc.intake", "acc.former", "acc.leaver"
 USERS = [

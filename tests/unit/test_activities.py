@@ -209,7 +209,7 @@ class TestRepository(unittest.TestCase):
     def test_email_edit_levels(self):
         roles = {r["name"]: r for r in access_policy.load_access()["roles"]}
         self.assertEqual({n: roles[n]["data"]["Email"]["edit"] for n in roles},
-                         {"ER User": "no", "ER Import": "all"})
+                         {"ER User": "no", "ER Import": "all", "ER Reader": "no"})
 
     def test_protected_attributes_cover_the_work_order(self):
         # body, addresses and dates (WO item 2); parent re-linking stays allowed

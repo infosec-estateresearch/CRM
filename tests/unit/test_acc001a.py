@@ -93,9 +93,9 @@ class TestDefaultEnquiryOwner(unittest.TestCase):
 
 
 class TestTwoUserTypes(unittest.TestCase):
-    def test_only_er_user_and_import_roles_exist(self):
+    def test_only_er_user_import_and_reader_roles_exist(self):
         names = [r["name"] for r in config("config", "access", "roles.json")["roles"]]
-        self.assertEqual(names, ["ER User", "ER Import"])
+        self.assertEqual(names, ["ER User", "ER Import", "ER Reader"])
 
     def test_er_user_has_no_administration_or_export(self):
         role = config("config", "access", "roles.json")["roles"][0]

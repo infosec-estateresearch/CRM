@@ -34,7 +34,7 @@
 #     read back exactly as required, fails the deploy;
 #  7. provision access (CRM-003) and run the beta-safe acceptance suite
 #     (read-only, GET only). Both are mandatory (CRM-007R): the script refuses
-#     to start without CRM_ADMIN_USERNAME, CRM_ADMIN_PASSWORD,
+#     to start without CRM_TOOL_USERNAME, CRM_TOOL_SECRET_FILE,
 #     CRM_PROVISION_KEY_FILE (and CRM_BETA_SAFE_KEY_FILE with --upgrade). The
 #     base URL is never operator input: it is http://127.0.0.1:<CRM_BETA_APP_PORT>
 #     from the checked beta env file;
@@ -141,7 +141,8 @@ make_runtime() {
 }
 
 # run_clean <command...>: runs it without any beta env-file name in its
-# environment. The operator exports CRM_ADMIN_USERNAME/PASSWORD for step 7, and
+# environment. The operator exports CRM_TOOL_USERNAME and CRM_TOOL_SECRET_FILE (the named administrator
+# tooling account and the private file of its secret, CRM-ACC-001B) for step 7, and
 # up.sh/deploy_custom.sh refuse to run while an env-file name is set.
 run_clean() {
     local name unset=()
@@ -274,18 +275,23 @@ sys.exit(0 if result.wasSuccessful() and not result.skipped and result.testsRun 
 }
 
 # CRM-007R: a deploy completes only when provisioning and acceptance both ran,
-# so it refuses to start without their inputs: CRM_ADMIN_USERNAME,
-# CRM_ADMIN_PASSWORD, CRM_PROVISION_KEY_FILE (a new file for the API key) and,
+# so it refuses to start without their inputs: CRM_TOOL_USERNAME,
+# CRM_TOOL_SECRET_FILE, CRM_PROVISION_KEY_FILE (a new file for the API key) and,
 # with --upgrade (the API user already exists, so no new key is written),
 # CRM_BETA_SAFE_KEY_FILE naming an existing key file. No CRM_BASE_URL: it is
 # derived. There is no skip and no bypass.
 # require_deploy_inputs <upgrade>
 require_deploy_inputs() {
     local upgrade=$1 name
-    for name in CRM_ADMIN_USERNAME CRM_ADMIN_PASSWORD CRM_PROVISION_KEY_FILE; do
+    for name in CRM_TOOL_USERNAME CRM_TOOL_SECRET_FILE CRM_PROVISION_KEY_FILE; do
         [ -n "${!name:-}" ] \
             || die "refusing to deploy: $name is required (access provisioning and beta-safe acceptance are mandatory)"
     done
+    [ -f "$CRM_TOOL_SECRET_FILE" ] && [ ! -L "$CRM_TOOL_SECRET_FILE" ] \
+        || die "refusing to deploy: CRM_TOOL_SECRET_FILE must name the private file of the tooling account's secret"
+    [ "$CRM_TOOL_USERNAME" = er-tooling ] \
+        || die "refusing to deploy: provisioning and the role check sign in as the administrator tooling account er-tooling, not as a person"
+
     if [ -n "$upgrade" ] || [ -n "${CRM_BETA_SAFE_KEY_FILE:-}" ]; then
         [ -n "${CRM_BETA_SAFE_KEY_FILE:-}" ] && [ -f "$CRM_BETA_SAFE_KEY_FILE" ] \
             && [ ! -L "$CRM_BETA_SAFE_KEY_FILE" ] \
@@ -317,7 +323,7 @@ provision_and_accept() {
         || die "beta-safe acceptance needs an API key file: set CRM_BETA_SAFE_KEY_FILE (the API user already existed, so no new key was written)"
     # The role check reads Role as the admin (CRM-009-G): the credentials go in
     # through the environment only, never argv.
-    CRM_ADMIN_USERNAME=$CRM_ADMIN_USERNAME CRM_ADMIN_PASSWORD=$CRM_ADMIN_PASSWORD \
+    CRM_TOOL_USERNAME=$CRM_TOOL_USERNAME CRM_TOOL_SECRET_FILE=$CRM_TOOL_SECRET_FILE \
     CRM_BETA_SAFE_KEY_FILE=$CRM_BETA_SAFE_KEY_FILE CRM_BETA_SAFE_MODE=${DEPLOY_MODE:-production} \
         run_beta_safe "$dest" \
         || die "beta-safe acceptance failed"

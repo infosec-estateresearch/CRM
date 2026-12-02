@@ -1,0 +1,6 @@
+{
+    "onLoginHookClassNameList": [
+        "__APPEND__",
+        "Espo\\Custom\\Classes\\Authentication\\ToolingAccountSources"
+    ]
+}

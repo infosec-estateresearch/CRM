@@ -63,7 +63,7 @@ The platform can report one change twice (when a contact's primary firm is clear
 ## 5. The primary-firm report
 
 ```
-export CRM_BASE_URL=...  CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...
+export CRM_BASE_URL=...  CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...
 python3 scripts/identity_report.py
 ```
 

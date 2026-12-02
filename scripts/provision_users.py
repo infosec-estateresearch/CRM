@@ -60,8 +60,8 @@ isActive, teams[], roles[]}. Team and role names must exist in config/access.
 
 The first argument names the target environment and must be exactly "dev" or
 "beta" (exit 2 otherwise); the base URL is pinned to it
-(check_access.base_url_problem). Credentials come from CRM_ADMIN_USERNAME /
-CRM_ADMIN_PASSWORD; the base URL from --base-url or CRM_BASE_URL.
+(check_access.base_url_problem). Credentials come from CRM_TOOL_USERNAME /
+CRM_TOOL_SECRET_FILE; the base URL from --base-url or CRM_BASE_URL.
 """
 
 import argparse
