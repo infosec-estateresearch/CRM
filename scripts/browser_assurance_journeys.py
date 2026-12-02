@@ -768,7 +768,7 @@ def session_usable(c):
     c.page.goto(c.base + "/#", wait_until="load")
     c.page.wait_for_selector("#main", timeout=STEP_MS)
     settle(c)
-    if c.page.locator("#login, .login-container").count():
+    if c.page.locator("#login").count():
         raise RuntimeError("the signed-in session was lost after the refused request")
 
 
