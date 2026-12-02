@@ -8,6 +8,9 @@
     "massActions": {
         "delete": {
             "disabled": true
+        },
+        "update": {
+            "implementationClassName": "Espo\\Custom\\Classes\\Identity\\MassAction\\MassUpdate"
         }
     }
 }

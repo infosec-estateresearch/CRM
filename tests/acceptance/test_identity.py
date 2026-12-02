@@ -414,6 +414,7 @@ def act(w, route, client):
         return [observe(lambda: client.call(method, path, data=body))]
     if route == "mass_update":
         data = {"parentFirm": {"parentId": w.p2}, "primaryFirm": {"accountId": w.p2},
+                "contactFirmLink": {"accountsIds": [w.p1, w.p2, w.p3]},
                 "enquiryFirm": {"accountId": w.p2}, "successor": {"identityStatus": "retired"}}[rel]
         return [observe(lambda: mass(client, "update", E, [w.record], data))]
     if route == "delete":

@@ -213,7 +213,9 @@ class TestRepository(unittest.TestCase):
                          {"account", "emailAddress", "opportunityRole", "sfId", "sfOwnerId",
                           "sfCreatedAt", "title",
                           # CRM-IDINT-001: identity status and successor (3.5)
-                          "identityStatus", "successor", "predecessors"})
+                          "identityStatus", "successor", "predecessors",
+                          # CRM-ACC-001B: kept off the mass update screen (override of the platform field)
+                          "accounts"})
 
     def test_every_new_json_file_names_only_opportunity_or_service_type(self):
         for kind in ("entityDefs", "clientDefs", "logicDefs", "selectDefs", "scopes"):

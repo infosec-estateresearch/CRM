@@ -3,7 +3,11 @@
     "repositoryClassName": "Espo\\Custom\\Classes\\Identity\\IdentityRepository",
     "fields": {
         "account": {
-            "audited": true
+            "audited": true,
+            "layoutMassUpdateDisabled": true
+        },
+        "accounts": {
+            "layoutMassUpdateDisabled": true
         },
         "emailAddress": {
             "audited": true
@@ -16,6 +20,7 @@
         },
         "identityStatus": {
             "type": "enum",
+            "layoutMassUpdateDisabled": true,
             "options": ["active", "retired", "superseded"],
             "default": "active",
             "isSorted": false,
@@ -23,6 +28,7 @@
         },
         "successor": {
             "type": "link",
+            "layoutMassUpdateDisabled": true,
             "isCustom": true
         },
         "predecessors": {

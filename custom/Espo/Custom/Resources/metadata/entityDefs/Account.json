@@ -37,6 +37,7 @@
         },
         "parent": {
             "type": "link",
+            "layoutMassUpdateDisabled": true,
             "audited": true,
             "isCustom": true
         },
@@ -51,6 +52,7 @@
         },
         "identityStatus": {
             "type": "enum",
+            "layoutMassUpdateDisabled": true,
             "options": ["active", "retired", "superseded"],
             "default": "active",
             "isSorted": false,
@@ -58,6 +60,7 @@
         },
         "successor": {
             "type": "link",
+            "layoutMassUpdateDisabled": true,
             "isCustom": true
         },
         "predecessors": {
