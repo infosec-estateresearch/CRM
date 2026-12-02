@@ -800,6 +800,15 @@ def j6_request_edit_user(c):
 
 NAV_GROUP = "#navbar .tab-group:has(a.nav-link-group)"
 USERS_LINK = "#navbar a.nav-link[href='#Admin/users']"
+USER_LIST = "#main .list-container"
+USER_LIST_SEARCH = "#main .search-container"
+
+
+def wait_user_list(page):
+    """The screen the route #Admin/users renders: the user list with its search bar (observed on the running
+    application; `.admin-content` is the panel of the route #Admin, which this route does not render)."""
+    page.wait_for_selector(USER_LIST, timeout=STEP_MS)
+    page.wait_for_selector(USER_LIST_SEARCH, timeout=STEP_MS)
 
 
 def nav_entry(c):
@@ -821,7 +830,7 @@ def nav_entry(c):
     if link.first.get_attribute("href") != "#Admin/users":
         raise RuntimeError("the Users entry is not the relative route #Admin/users")
     link.first.click(timeout=STEP_MS)
-    c.page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+    wait_user_list(c.page)
     settle(c)
     return "performed", "User", None, None
 
@@ -874,9 +883,9 @@ def other_host_name(c):
         page.press("#field-password", "Enter")
         page.wait_for_selector("#field-userName", state="detached", timeout=STEP_MS)
         page.goto(alt + "/#Admin/users", wait_until="load")
-        page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+        wait_user_list(page)
         page.reload(wait_until="load")
-        page.wait_for_selector("#main .admin-content", timeout=STEP_MS)
+        wait_user_list(page)
         if not page.url.startswith(alt) or not page.url.endswith("#Admin/users"):
             raise RuntimeError("the route did not hold under the second host name")
         if foreign:

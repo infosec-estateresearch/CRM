@@ -29,8 +29,8 @@
 #  6b. the retention settings of config/release-settings.json (CRM-IDINT-001,
 #     3.6: deleted-record cleanup off, audit cleanup off, user action history
 #     6 months, sign-in records 13 months): each is set with bin/command
-#     config:set (with its type) and read back from data/config.php with php -r +
-#     var_export. A setting that EspoCRM neither defines nor reads, or that does not
+#     config:set (with its type) and read back as the platform stores it (the merge of its data/ config files:
+#     config.php, config-internal.php, ... state.php) with php -r + var_export. A setting that EspoCRM neither defines nor reads, or that does not
 #     read back exactly as required, fails the deploy;
 #  7. provision access (CRM-003) and run the beta-safe acceptance suite
 #     (read-only, GET only). Both are mandatory (CRM-007R): the script refuses
@@ -226,6 +226,19 @@ known_setting_php() {
         "echo var_export(array_key_exists('$name', \$d) || strpos(\$c, \$n) !== false || strpos(\$s, \$q) !== false, true);"
 }
 
+# stored_setting_php <name>: the PHP that prints the setting (var_export) as the platform itself reads it
+# back: Espo\Core\Utils\Config::load merges data/config.php, config-internal.php, config-override.php,
+# config-internal-override.php and state.php in that order, later files overriding earlier ones. The platform
+# keeps some names (adminExtensionUpload is one) in config-internal.php only, so reading config.php alone reports
+# NULL for a value that is stored correctly (CRM-ACC-001AR, C1). A missing or wrong value still reads back as
+# such and fails the deploy in check_setting_value.
+stored_setting_php() {
+    local name=$1
+    printf '%s' "\$m = []; foreach (['config', 'config-internal', 'config-override', 'config-internal-override', 'state'] as \$f) { " \
+        "\$p = 'data/' . \$f . '.php'; if (is_file(\$p)) { \$m = array_merge(\$m, include \$p); } } " \
+        "echo var_export(\$m['$name'] ?? null, true);"
+}
+
 apply_release_settings() {
     local dest=$1 name kind value expect known got rows
     # shellcheck source=lib/common.sh
@@ -241,7 +254,7 @@ apply_release_settings() {
         # The key must be one EspoCRM defines or reads, or the set would be a silent no-op.
         known=$(compose exec -T -u www-data -w /var/www/html crm-app php -r "$(known_setting_php "$name")" </dev/null)
         got=$(compose exec -T -u www-data -w /var/www/html crm-app php -r \
-            "\$c = include 'data/config.php'; echo var_export(\$c['$name'] ?? null, true);" </dev/null)
+            "$(stored_setting_php "$name")" </dev/null)
         check_setting_value "$name" "$expect" "$got" "$known"
     done <<< "$rows"
 }
