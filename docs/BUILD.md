@@ -181,20 +181,20 @@ scripts/up.sh dev                          # checks, then up -d --wait: installs
 scripts/deploy_custom.sh dev
 
 # Credentials are read from the environment only; they are never written to disk.
-# CRM_ADMIN_USERNAME and CRM_ADMIN_PASSWORD are env-file names, and backup.sh,
+# CRM_TOOL_USERNAME and CRM_TOOL_SECRET_FILE are env-file names, and backup.sh,
 # restore.sh, deploy_custom.sh and up.sh refuse to run while any env-file name
 # is set in their environment. So the credentials are exported only inside the
 # ( ... ) subshells, never in the shell that runs those scripts.
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   python3 scripts/seed_synthetic.py --dry-run               # dataset summary, no HTTP
   python3 scripts/seed_synthetic.py --base-url "$CRM_BASE_URL" --seed 1 )
 
 scripts/backup.sh dev                      # -> /srv/CRM/runtime/dev/backups/crm-dev-<UTC>/
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   scripts/export.sh dev )                  # -> /srv/CRM/runtime/dev/backups/export-<UTC>/{accounts,contacts}.csv
 scripts/restore.sh dev crm-dev-<UTC>       # prints "restore completed ... in <N>s" (record it for AC8)
 
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   CRM_SEED=1 CRM_EXPORT_DIR=/srv/CRM/runtime/dev/backups/export-<UTC> CRM_EXPECTED_BIND_IP=<CRM_BIND_IP> \
       python3 -m unittest discover -s tests/acceptance -v )
 ```

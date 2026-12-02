@@ -7,6 +7,14 @@
                 "ER Import"
             ],
             "teams": []
+        },
+        {
+            "userName": "er-reader",
+            "lastName": "ER Reader",
+            "roles": [
+                "ER Reader"
+            ],
+            "teams": []
         }
     ]
 }

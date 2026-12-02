@@ -116,6 +116,61 @@ final class IdentityPolicy
         'Opportunity' => ['account'],
     ];
 
+    /**
+     * CRM-ACC-001B (item 2): the attributes a mass update may never carry, by entity type. A
+     * mass update changes many records with no per-record decision, so it cannot reach an identity
+     * relationship or the identity status; those change one record at a time, audited (3.1).
+     * The attribute names a client may send for them are the foreign key, its name, a link list
+     * (ids, names, columns) and the status, as derived from the constants above.
+     *
+     * @param list<string> $attributes the attribute names of a mass update request
+     * @return list<string> those of them that are protected for the entity type
+     */
+    public static function massUpdateProtected(string $entityType, array $attributes): array
+    {
+        if (!isset(self::FOREIGN_KEYS[$entityType])) {
+            return [];
+        }
+
+        $stems = [];
+
+        if (in_array($entityType, self::STATUS_ENTITIES, true)) {
+            $stems[] = 'identityStatus';
+        }
+
+        foreach (array_keys(self::FOREIGN_KEYS[$entityType]) as $attribute) {
+            $stems[] = self::attributeStem($attribute);
+        }
+
+        foreach (array_keys(self::LINKS[$entityType] ?? []) as $link) {
+            $stems[] = $link;
+        }
+
+        foreach (array_keys(self::EDIT_ONLY_LINKS[$entityType] ?? []) as $link) {
+            $stems[] = $link;
+        }
+
+        foreach (self::REFUSED_INPUT_ATTRIBUTES[$entityType] ?? [] as $attribute) {
+            $stems[] = self::attributeStem($attribute);
+        }
+
+        $out = [];
+
+        foreach ($attributes as $attribute) {
+            if (in_array($attribute, $stems, true) || in_array(self::attributeStem($attribute), $stems, true)) {
+                $out[] = $attribute;
+            }
+        }
+
+        return $out;
+    }
+
+    /** A link or foreign-key attribute without its suffix: accountId, accountName, accountsIds, accountsColumns. */
+    private static function attributeStem(string $attribute): string
+    {
+        return preg_replace('/(Ids|Id|Names|Name|Columns)$/', '', $attribute) ?? $attribute;
+    }
+
     /** The audit record's own scope; nothing else may write it. */
     public const AUDIT_ENTITY = 'IdentityAudit';
 

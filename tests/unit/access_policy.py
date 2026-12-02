@@ -20,7 +20,8 @@ HOOK_PATH = os.path.join(REPO, "custom", "Espo", "Custom", "Hooks", "Account",
 
 TEAMS = ["Enquiries", "Ancillary intake", "Firm management"]
 USER, IMPORT = "ER User", "ER Import"  # CRM-ACC-001A: one human role replaces Staff, Intake, Manager
-ROLES = [USER, IMPORT]
+READER = "ER Reader"  # CRM-ACC-001B item 9: the read-only API role of the reporting tooling account
+ROLES = [USER, IMPORT, READER]
 NON_ADMIN_HUMAN_ROLES = [USER]
 ACTIVITIES = ["Call", "Meeting", "Task"]
 MAIN_SCOPES = ["Account", "Contact", "Opportunity"] + ACTIVITIES + ["Email"]
@@ -67,6 +68,12 @@ HUMAN_BOOLEAN = {"Activities": True, "Calendar": True, "GlobalStream": True,
                  "WorkingTimeCalendar": True, "Import": False, "Webhook": False,
                  "OpenApi": False, "ExternalAccount": False, "EmailAccountScope": False}
 IMPORT_BOOLEAN = dict({s: False for s in ACL_BOOLEAN_SCOPES}, Import=True)
+READER_BOOLEAN = {s: False for s in ACL_BOOLEAN_SCOPES}  # the reader uses REST reads only
+# The permissions of a role that change nothing and administer nothing: every one is 'no'.
+READER_PERMISSIONS = ("assignmentPermission", "userPermission", "messagePermission", "portalPermission",
+                      "groupEmailAccountPermission", "exportPermission", "massUpdatePermission",
+                      "dataPrivacyPermission", "followerManagementPermission", "auditPermission",
+                      "mentionPermission", "userCalendarPermission", "lockPermission")
 ACTIONS = ["create", "read", "edit", "delete", "stream"]
 LEVELS = {"create": {"yes", "no"}, "read": {"all", "team", "own", "no"},
           "edit": {"all", "team", "own", "no"}, "delete": {"all", "team", "own", "no"},
@@ -118,6 +125,8 @@ EXPECTED_DATA = {
                **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
     IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, **_FIXED, **IMPORT_BOOLEAN,
                   **_IMPORT_ADMIN_MANAGED),
+    READER: dict({s: read_only_row(s) for s in MAIN_SCOPES}, **_FIXED, **READER_BOOLEAN,
+                 **_HUMAN_ADMIN_MANAGED),
 }
 
 
@@ -245,7 +254,7 @@ def rule_boolean_scopes(doc):
     out = []
     for name, role in _roles(doc).items():
         data = role.get("data") or {}
-        want = IMPORT_BOOLEAN if name == IMPORT else HUMAN_BOOLEAN
+        want = {IMPORT: IMPORT_BOOLEAN, READER: READER_BOOLEAN}.get(name, HUMAN_BOOLEAN)
         for scope, value in want.items():
             if data.get(scope) is not value:
                 out.append(f"{name}.{scope}: is {data.get(scope)!r}, expected {value!r}")
@@ -306,14 +315,42 @@ def rule_import_never_deletes(doc):
 
 
 def rule_import_api_only(doc):
-    """ER Import is held only by API users, and every API user holds only it."""
+    """ER Import and ER Reader are held only by API users, and every API user holds exactly one of them."""
     out = []
     users = doc.get("apiUsers") or []
-    if not any(IMPORT in (u.get("roles") or []) for u in users):
-        out.append(f"no API user holds {IMPORT}")
+    for role in (IMPORT, READER):
+        if not any(role in (u.get("roles") or []) for u in users):
+            out.append(f"no API user holds {role}")
     for u in users:
-        if (u.get("roles") or []) != [IMPORT]:
-            out.append(f"API user {u.get('userName')}: roles {u.get('roles')}, expected [{IMPORT!r}]")
+        if (u.get("roles") or []) not in ([IMPORT], [READER]):
+            out.append(f"API user {u.get('userName')}: roles {u.get('roles')}, expected "
+                       f"[{IMPORT!r}] or [{READER!r}]")
+    return out
+
+
+def rule_reader_changes_nothing(doc):
+    """ER Reader (the reporting tooling account): reads, and nothing else. Every entity scope is read-only or
+    false, every administrative permission is 'no', and it is held by the one API user er-reader."""
+    out = []
+    roles = _roles(doc)
+    role = roles.get(READER)
+    if role is None:
+        return [f"role {READER} is missing"]
+    for scope, actions in (role.get("data") or {}).items():
+        if actions is False:
+            continue
+        if isinstance(actions, bool):
+            out.append(f"{READER}.{scope}: is {actions!r}, expected false")
+        elif isinstance(actions, dict):
+            changing = {a: v for a, v in actions.items() if a in ("create", "edit", "delete") and v != "no"}
+            if changing:
+                out.append(f"{READER}.{scope}: changes are allowed {changing}")
+    for key in READER_PERMISSIONS:
+        if role.get(key) != "no":
+            out.append(f"{READER}: {key} is {role.get(key)!r}, expected 'no'")
+    holders = [u.get("userName") for u in doc.get("apiUsers") or [] if READER in (u.get("roles") or [])]
+    if holders != ["er-reader"]:
+        out.append(f"{READER} is held by {holders}, expected only ['er-reader']")
     return out
 
 
@@ -408,6 +445,7 @@ ROLE_RULES = {
     "user_has_no_administrator_rights": rule_user_is_not_an_administrator_in_disguise,
     "import_never_deletes": rule_import_never_deletes,
     "import_api_only": rule_import_api_only,
+    "reader_changes_nothing": rule_reader_changes_nothing,
     "service_type_admin_managed": rule_service_type_admin_managed,
     "matches_work_order_table": rule_matches_work_order_table,
     "sf_id_admin_only": rule_sf_id_admin_only,

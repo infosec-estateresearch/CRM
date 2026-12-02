@@ -42,6 +42,11 @@ RECORD_OF = {"parentFirm": "Account", "primaryFirm": "Contact", "contactFirmLink
 # Kinds allowed mass update (massUpdatePermission in config/access/roles.json).
 MASS_UPDATE_KINDS = ["admin", "user"]
 
+# CRM-ACC-001B (item 2): no kind changes an identity relationship or status by mass update. The server answers
+# 403 and the data is unchanged (the platform alone would ignore the field and answer success).
+MASS_UPDATE_REFUSED = ("a mass update of an identity relationship or the identity status is refused by the "
+                       "server for every kind, administrators included (CRM-ACC-001B item 2)")
+
 REFUSED_ROUTES = {
     "bulk_link": "bulk linking would change many identity relationships without a per-record audit",
     "delete": "firms and contacts are never deleted (3.4)",
@@ -58,7 +63,6 @@ NA = {
     ("primaryFirm", "unlink_other_side"): "a contact's primary firm is a belongsTo link with no link endpoint; covered by record_edit",
     ("enquiryFirm", "link_other_side"): "an enquiry's firm is a belongsTo link with no link endpoint; covered by record_edit",
     ("enquiryFirm", "unlink_other_side"): "an enquiry's firm is a belongsTo link with no link endpoint; covered by record_edit",
-    ("contactFirmLink", "mass_update"): "mass update changes fields, and the firm links are not a mass-updatable field",
     ("parentFirm", "retire"): "retiring changes the identity status only",
     ("primaryFirm", "retire"): "retiring changes the identity status only",
     ("contactFirmLink", "retire"): "retiring changes the identity status only",
@@ -84,7 +88,7 @@ def expectation(relationship, route, kind):
         return "na", NA[(relationship, route)]
     if route == "mass_update":
         if kind in MASS_UPDATE_KINDS:
-            return "either", "mass update is allowed to this kind; it must still be audited"
+            return "refused", MASS_UPDATE_REFUSED
         return "refused", "this kind has no mass update permission"
     if relationship == "successor":
         if route in ("link_owner_side", "link_other_side", "unlink_owner_side", "unlink_other_side"):

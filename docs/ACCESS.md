@@ -10,7 +10,8 @@ Named EspoCRM logins with Estate Research roles and teams. The roles and teams a
 | Provisioning | `scripts/provision_access.py`, `scripts/provision_users.py` |
 | Salesforce keys and field history | `custom/Espo/Custom/Resources/metadata/entityDefs/{User,Account,Contact}.json` |
 | Firm deletion guard | `custom/Espo/Custom/Hooks/Account/RestrictDeleteWithEnquiries.php` (kept; the general refusal of CRM-IDINT-001 is in [IDENTITY-INTEGRITY.md](IDENTITY-INTEGRITY.md)) |
-| Policy tests | `tests/unit/access_policy.py`, `tests/unit/test_access_policy.py`, `tests/unit/test_provision.py` |
+| Non-human tooling accounts (§9) | `custom/Espo/Custom/Resources/metadata/app/toolingAccounts.json`, `scripts/tooling_account.sh`, `scripts/crm_api.py`, `custom/Espo/Custom/Classes/Authentication/ToolingAccountSources.php` |
+| Policy tests | `tests/unit/access_policy.py`, `tests/unit/test_access_policy.py`, `tests/unit/test_provision.py`, `tests/unit/test_tooling_accounts.py` |
 | Live acceptance tests (AC3–AC8) | `tests/acceptance/test_access.py` |
 
 ## 1. Teams
@@ -27,6 +28,7 @@ Levels follow EspoCRM's role table. `create` is yes or no; `read`, `edit`, `dele
 |---|---|---|---|---|---|---|
 | `ER User` | create; read all; edit all; **delete no** | create; read all; edit all; delete no | create; read all; edit all; **delete no** (no enquiry is deleted through the product until CRM-AUDIT-001) | create; read all; edit all; delete all (soft delete with history) | create; read all; **edit no**; delete no | see §2.1 |
 | `ER Import` (API only) | create; read all; edit all; delete no | the same | the same | the same | the same | see §2.1 |
+| `ER Reader` (API only, CRM-ACC-001B) | read all; create, edit and delete no | the same | the same | the same | the same | read only; every permission `no`, no export, no mass update |
 
 ### 2.1 Every ACL scope is explicit
 
@@ -47,7 +49,7 @@ Other role permissions:
 - **Assignment and user permissions:** "all" for every role, so enquiries can be assigned to anyone.
 - **Export, portal, group email accounts, data privacy and lock:** "no" for every role. Exports are made by the operator with `scripts/export.sh`.
 - **Bulk export, administrators included (CRM-ACC-001A item 2).** The platform's setting `exportDisabled` (`application/Espo/Resources/defaults/config.php`) is bypassed by an administrator (`application/Espo/Tools/Export/Service.php`: `exportDisabled && !isAdmin`). The control that binds every account is the metadata key `recordDefs.<Entity>.exportDisabled`, checked in the same file with no administrator exception. It is set in `custom/Espo/Custom/Resources/metadata/recordDefs/` for firms, contacts, enquiries, identity audit records, service types, tasks, calls, meetings and emails, and the setting `exportDisabled` is also in `config/release-settings.json` (release deploy applies and reads it back). Entities this order does not list (for example users and roles) are not covered by that key: an administrator keeps the platform's export for them. That is a residual, not a claim that all export is off.
-- **Mass update, follower management and the audit log:** mass update (protected identity fields excluded) and follower management belong to `ER User`; bulk export is off and reading the field audit is administrator-only until CRM-AUDIT-001.
+- **Mass update, follower management and the audit log:** mass update (protected identity fields refused by the server with 403, CRM-ACC-001B) and follower management belong to `ER User`; bulk export is off and reading the field audit is administrator-only until CRM-AUDIT-001.
 - **`ER Import`:** has no message, mention or calendar permission.
 
 Field-level access:
@@ -75,12 +77,12 @@ Each rule has a broken fixture (`tests/unit/fixtures/access_bad_*.json`) that th
 
 ## 3. Provisioning
 
-Credentials are read only from the environment, as for the CRM-001 scripts (docs/BUILD.md §7.3). Export them only inside a `( ... )` subshell. Both scripts take the target environment first, and it must be exactly `dev` (exit 2 otherwise). Output files go to a root-only directory, and each one must be a **new** file. The scripts create it with mode `0600` and refuse an existing path or symlink before making any API call.
+Tooling signs in as a named non-human account, never as a person (§9): `CRM_TOOL_USERNAME` names it and `CRM_TOOL_SECRET_FILE` the private file of its secret. Export them only inside a `( ... )` subshell. Both scripts take the target environment first, and it must be exactly `dev` (exit 2 otherwise). Output files go to a root-only directory, and each one must be a **new** file. The scripts create it with mode `0600` and refuse an existing path or symlink before making any API call.
 
 ```sh
 install -d -m 0700 /root/crm-access      # once
 
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   # 1. Teams, roles and the ER Import API user (create or update by name)
   python3 scripts/provision_access.py dev --key-file /root/crm-access/import-key-$(date -u +%Y%m%dT%H%M%SZ).env
   # 2. Users from the importer's JSON list (idempotent by sfId)
@@ -100,6 +102,7 @@ install -d -m 0700 /root/crm-access      # once
 - **Settings (CRM-008).** `config/settings.json` holds the Settings the CRM must have: `currencyList ["GBP"]`, `defaultCurrency "GBP"`, `baseCurrency "GBP"` (the importer sends `amountCurrency "GBP"`; with the EspoCRM default `USD`, every enquiry with an amount is refused `400 amount validCurrency`) and `phoneNumberInternational false` (UK national numbers are stored verbatim). The script reads `GET Settings` and sends only the keys that differ with `PUT Settings`, which needs admin; a second run reports `settings` unchanged. The access policy tests enforce these values. An unknown key in the file is refused before any HTTP.
 - **Teams and roles** are looked up by name. Missing ones are created. For existing ones, only the attributes that differ from Git are sent. A second run makes no changes. Several records with the same name are an error, never a guess.
 - **A role's `info`** in `roles.json` is documentation only. EspoCRM has no such attribute (it drops it), so it is never sent or compared (CRM-008).
+- **The `ER Reader` API user** (`er-reader`) holds the read-only role `ER Reader` and is the account the exports and reports sign in as. Its key goes to its own new file beside `--key-file`, named for that file and the user (`import-key-<UTC>.er-reader.env`); an existing user keeps its key and no file is written.
 - **The `ER Import` API user** (`er-import`) has type `api` and the auth method `ApiKey`. EspoCRM generates the key, and it is written only to `--key-file`, as `CRM_IMPORT_USERNAME=` and `CRM_IMPORT_API_KEY=` lines.
   - An existing API user keeps its key. Nothing is written, and the key file is not created.
   - A key can only be regenerated by an admin, in Administration > API Users.
@@ -198,9 +201,34 @@ Action history and the auth log stay at EspoCRM's defaults (enabled). CRM-003 ch
 
   ```sh
   install -d -m 0700 /root/crm-003-acceptance
-  ( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=... \
+  ( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=... \
            CRM_ACCESS_OUTPUT_DIR=/root/crm-003-acceptance
     python3 -m unittest discover -s tests/acceptance -p test_access.py -v )
   ```
 
   The tests provision four synthetic users: `acc.staff`, `acc.intake`, `acc.former` and `acc.leaver`, at `@example.test`. They no longer delete firms: the firms they create are retired when each test ends (CRM-IDINT-001), so run them on a disposable stack. If this run creates the `ER Import` API user, its key file also lands in `CRM_ACCESS_OUTPUT_DIR`. Delete that directory afterwards. Without the four variables, the module is skipped.
+
+## 9. Tooling accounts (CRM-ACC-001B item 9)
+
+No script, suite or operator procedure asks for a person's administrator password. Tooling signs in as one of three **named non-human accounts**, listed in `custom/Espo/Custom/Resources/metadata/app/toolingAccounts.json` (the one list the tooling and the application both read). `crm_api.credentials_from_env` takes `CRM_TOOL_USERNAME` (a name on that list; anything else is refused, so a person's name cannot be used) and `CRM_TOOL_SECRET_FILE` (the private file of the secret). The secret never travels in the environment, arguments or output.
+
+| Account | Kind | Role | Used for |
+|---|---|---|---|
+| `er-tooling` | administrator (the platform's native type; the only kind that can manage roles, teams, users and settings) | none beyond administrator | Setup that only an administrator can do: `provision_access.py` (teams, roles, API users, settings, dashboards), `provision_users.py`, the role check of the beta-safe suite, the identity and access suites that create their own test users, and `deploy_release.sh`'s provisioning step. |
+| `er-reader` | API | `ER Reader`: reads, nothing else | Exports and reports: `export_csv.py`, `identity_report.py`, the read-only acceptance suite. |
+| `er-import` | API | `ER Import`: create and edit, never delete | Loading records: the importer, the synthetic seeder, the UAT records. |
+
+**Controls on every named account**
+- **The secret file** is a regular file (not a link), owner-only (`0600`), owned by the invoking user and outside the repository checkout; a file that is not is refused before any request. The secret is generated by the platform's own tooling (`scripts/tooling_account.sh bootstrap`) and by the platform for the API keys, and is never in Git.
+- **Host sources only.** The platform's own login hook list carries `ToolingAccountSources`: a named account may sign in only from the loopback address and the addresses the operator sets with `scripts/tooling_account.sh <target> sources <address>...` (the host's own address as the application sees it; none by default). It applies to every request, every route (web, API key, password), has no exemption, and uses the stored account name, never the typed text.
+- **Least privilege.** The reading account cannot change anything, and the loading account cannot delete anything. The administrator account is used only for the setup tasks above.
+
+**Setting up (once per environment, from the host)**
+```sh
+install -d -m 0700 /root/crm-access
+scripts/tooling_account.sh dev bootstrap --secret-file /root/crm-access/er-tooling.secret   # creates er-tooling, sets its password from a generated secret
+scripts/tooling_account.sh dev sources <the host's address as the application sees it>
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=er-tooling CRM_TOOL_SECRET_FILE=/root/crm-access/er-tooling.secret
+  python3 scripts/provision_access.py dev --key-file /root/crm-access/import-key-<UTC>.env )   # also creates er-reader and er-import
+```
+The API keys are then in the files written beside `--key-file`; use them as `CRM_TOOL_SECRET_FILE` with `CRM_TOOL_USERNAME=er-reader` or `er-import`. To rotate the administrator secret, run `bootstrap` again with a new file name. Retire the previous file.

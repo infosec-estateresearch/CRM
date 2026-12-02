@@ -45,6 +45,10 @@ BROKEN_ACCESS = {
                                                      "matches_work_order_table"},
     "access_bad_import_deletes.json": {"import_never_deletes", "matches_work_order_table"},
     "access_bad_import_role_widened.json": {"import_api_only"},
+    # CRM-ACC-001B item 9: the read-only role of the reporting account
+    "access_bad_reader_creates.json": {"reader_changes_nothing", "matches_work_order_table"},
+    "access_bad_reader_exports.json": {"reader_changes_nothing"},
+    "access_bad_reader_held_by_import_user.json": {"reader_changes_nothing"},
     "access_bad_stream_not_read.json": {"stream_as_read", "matches_work_order_table"},
     "access_bad_invalid_level.json": {"known_levels", "matches_work_order_table"},
     "access_bad_missing_scope.json": {"every_acl_scope_explicit", "user_cannot_edit_email",
@@ -177,6 +181,9 @@ class TestDeployedRoles(unittest.TestCase):
 
     def test_import_role_is_api_only(self):
         self.assertRule("import_api_only")
+
+    def test_reader_changes_nothing(self):
+        self.assertRule("reader_changes_nothing")
 
     def test_roles_match_the_work_order_table(self):
         self.assertRule("matches_work_order_table")
@@ -377,7 +384,11 @@ class TestBrokenFixtures(unittest.TestCase):
 # the enquiry contact-role column accepts the Salesforce roles. Any other key is refused.
 CORE_OVERRIDE_EXCEPTIONS = {("Contact", "opportunityRole"): {"audited", "options"},
                             # CRM-008: maxLength only, raised to 255 so the real Title fits.
-                            ("Contact", "title"): {"maxLength"}}
+                            ("Contact", "title"): {"maxLength"},
+                            # CRM-ACC-001B: the firm fields stay off the mass update screen (the server refuses them too).
+                            ("Contact", "account"): {"audited", "layoutMassUpdateDisabled"},
+                            ("Contact", "accounts"): {"layoutMassUpdateDisabled"},
+                            ("Opportunity", "account"): {"layoutMassUpdateDisabled"}}
 
 
 def core_override_violations(entity, name, field):
@@ -388,6 +399,8 @@ def core_override_violations(entity, name, field):
     out = [f"{entity}.{name} overrides {k}" for k in sorted(set(field) - allowed)]
     if "audited" in field and field["audited"] is not True:
         out.append(f"{entity}.{name} audited must be true")
+    if "layoutMassUpdateDisabled" in field and field["layoutMassUpdateDisabled"] is not True:
+        out.append(f"{entity}.{name} layoutMassUpdateDisabled must be true")
     options = field.get("options")
     if "options" in field and not (isinstance(options, list) and all(isinstance(o, str) for o in options)):
         out.append(f"{entity}.{name} options must be a list of strings")

@@ -28,7 +28,7 @@ Usage (operator stage; credentials only in the environment):
   attribute, so it is never sent or compared (CRM-008).
 - Nothing secret is printed: progress goes to stderr by name, a summary to stdout.
 
-Credentials come from CRM_ADMIN_USERNAME / CRM_ADMIN_PASSWORD; the base URL from
+Credentials come from CRM_TOOL_USERNAME / CRM_TOOL_SECRET_FILE; the base URL from
 --base-url or CRM_BASE_URL.
 """
 
@@ -92,6 +92,13 @@ def check_new_private_path(path):
     parent = os.path.dirname(os.path.abspath(path))
     if not os.path.isdir(parent):
         raise ProvisionError(f"output directory does not exist: {parent}")
+
+
+def api_key_paths(key_file, api_users):
+    """The key file of each API user, in order. The first (the importer) keeps the file the operator names; each
+    further one gets its own beside it, named for that file and the user. Written only when the user is new."""
+    stem, ext = os.path.splitext(os.path.abspath(key_file))
+    return [key_file if number == 0 else f"{stem}.{spec['userName']}{ext}" for number, spec in enumerate(api_users)]
 
 
 def create_private_file(path):
@@ -362,8 +369,8 @@ def provision(client, config, key_file, import_active=None, deploy_dashboards=Fa
                 for t in config["teams"]}
     role_ids = {r["name"]: ensure_by_name(client, "Role", role_desired(r), counter, "role")
                 for r in config["roles"]}
-    for spec in config["apiUsers"]:
-        ensure_api_user(client, spec, role_ids, team_ids, key_file, import_active, counter)
+    for number, (spec, path) in enumerate(zip(config["apiUsers"], api_key_paths(key_file, config["apiUsers"]))):
+        ensure_api_user(client, spec, role_ids, team_ids, path, import_active if number == 0 else None, counter)
     ensure_dashboards(client, config.get("dashboards", []), team_ids, deploy_dashboards, counter)
     return counter.counts
 
@@ -400,8 +407,9 @@ def main(argv=None, transport=None, environ=None):
         return 2
     active = None if args.import_user_active is None else args.import_user_active == "yes"
     try:
-        check_new_private_path(args.key_file)
         config = load_config(args.config_dir)
+        for key_path in api_key_paths(args.key_file, config["apiUsers"]):
+            check_new_private_path(key_path)
         config["settings"] = load_settings(args.settings_file)
         client = client_from_env(args.base_url, environ, transport)
         counts = provision(client, config, args.key_file, active, args.deploy_dashboards)

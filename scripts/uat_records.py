@@ -11,7 +11,7 @@ migration. --list-ids also writes their EspoCRM ids (entity,id lines; no names,
 no field values) to a NEW file, mode 0600, never overwriting anything.
 
 The first argument must be exactly "beta" (exit 2 otherwise). Credentials come
-from CRM_ADMIN_USERNAME / CRM_ADMIN_PASSWORD; the base URL from --base-url or
+from CRM_TOOL_USERNAME / CRM_TOOL_SECRET_FILE; the base URL from --base-url or
 CRM_BASE_URL, and it must be exactly beta's pinned loopback URL
 (check_access.base_url_problem). Every request is a GET.
 """

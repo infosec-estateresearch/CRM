@@ -5,7 +5,7 @@ browser there). It is the operator stage's proof, against a disposable synthetic
 stack with the candidate deployed:
 
     export CRM_BASE_URL=http://<host>:<port>
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...      # never stored
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...      # never stored
     export CRM_ACCESS_OUTPUT_DIR=<existing 0700 directory>       # new 0600 password files go here
     export CRM_IDENTITY_IMPORT_KEY_FILE=<file with CRM_IMPORT_API_KEY=...>   # the ER Import key
     # Operator-supplied commands, run without a shell (argv split like a shell would), no secrets in them:
@@ -54,7 +54,7 @@ ENV_IMPORT_KEY_FILE = "CRM_IDENTITY_IMPORT_KEY_FILE"
 ENV_FAULT_ON, ENV_FAULT_OFF = "CRM_AUDIT_FAULT_ON_CMD", "CRM_AUDIT_FAULT_OFF_CMD"
 ENV_AGE, ENV_RUN, ENV_COUNT = "CRM_CLEANUP_AGE_CMD", "CRM_CLEANUP_RUN_CMD", "CRM_DB_COUNT_CMD"
 ENV_SEEDED = "CRM_SEEDED_EXCEPTION_IDS"
-REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_PASSWORD, ENV_OUTPUT_DIR,
+REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_SECRET_FILE, ENV_OUTPUT_DIR,
                 ENV_IMPORT_KEY_FILE, ENV_FAULT_ON, ENV_FAULT_OFF, ENV_AGE, ENV_RUN, ENV_COUNT)
 
 USERS = [
@@ -414,6 +414,7 @@ def act(w, route, client):
         return [observe(lambda: client.call(method, path, data=body))]
     if route == "mass_update":
         data = {"parentFirm": {"parentId": w.p2}, "primaryFirm": {"accountId": w.p2},
+                "contactFirmLink": {"accountsIds": [w.p1, w.p2, w.p3]},
                 "enquiryFirm": {"accountId": w.p2}, "successor": {"identityStatus": "retired"}}[rel]
         return [observe(lambda: mass(client, "update", E, [w.record], data))]
     if route == "delete":

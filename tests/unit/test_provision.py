@@ -29,6 +29,7 @@ import provision_access  # noqa: E402
 import provision_users  # noqa: E402
 
 from test_check_access import host, private  # noqa: E402
+from tooling_env import tooling_env  # noqa: E402
 import check_access  # noqa: E402
 
 # CRM-007R: the base URL is pinned to the target's own env file. A synthetic
@@ -53,8 +54,7 @@ BASE = f"http://{DEV_BIND}:8180"
 BETA_BASE = f"http://127.0.0.1:{BETA_APP_PORT}"
 DEV_RUNTIME = {"CRM_RUNTIME_DIR": os.path.join(RUNTIME_ROOT, "dev")}
 BETA_RUNTIME = {"CRM_TEST_ROOT": RUNTIME_ROOT}
-ENV = {"CRM_ADMIN_USERNAME": "unit-admin", "CRM_ADMIN_PASSWORD": "unit-admin-pass",
-       "CRM_BASE_URL": BASE, **DEV_RUNTIME}
+ENV = {**tooling_env(), "CRM_BASE_URL": BASE, **DEV_RUNTIME}
 BETA_ENV = dict(ENV, CRM_BASE_URL=BETA_BASE, **BETA_RUNTIME)
 del BETA_ENV["CRM_RUNTIME_DIR"]
 API_KEY_SENTINEL = "NOT-A-REAL-KEY-SENTINEL"
@@ -101,7 +101,7 @@ class FakeEspo:
         self.drop_sf_id = drop_sf_id
         self.fail = fail  # (method, entity, nth) -> answer HTTP 500 on that call
         self.next_id = 1
-        self.records["User"]["admin1"] = {"id": "admin1", "userName": "unit-admin",
+        self.records["User"]["admin1"] = {"id": "admin1", "userName": "er-tooling",
                                           "type": "admin", "isActive": True,
                                           "lastAccess": "2026-11-01 09:00:00"}
 
@@ -284,7 +284,7 @@ class TestEnvironmentGuard(TmpDir):
         code, _, err = run(provision_access.main, ["dev", "--key-file", self.path("k")], fake,
                            environ={"CRM_BASE_URL": BASE, **DEV_RUNTIME})
         self.assertEqual(code, 2)
-        self.assertIn("CRM_ADMIN_USERNAME", err)
+        self.assertIn("CRM_TOOL_USERNAME", err)
         self.assertEqual(fake.calls, [])
         self.assertFalse(os.path.exists(self.path("k")))
 
@@ -297,13 +297,13 @@ class TestProvisionAccess(TmpDir):
         self.assertEqual(sorted(t["name"] for t in fake.records["Team"].values()),
                          ["Ancillary intake", "Enquiries", "Firm management"])
         roles = {r["name"]: r for r in fake.records["Role"].values()}
-        self.assertEqual(sorted(roles), ["ER Import", "ER User"])
+        self.assertEqual(sorted(roles), ["ER Import", "ER Reader", "ER User"])
         self.assertEqual(roles["ER User"]["data"]["Opportunity"]["edit"], "all")
         api = fake.by_user_name("er-import")
         self.assertEqual((api["type"], api["authMethod"], api["isActive"]), ("api", "ApiKey", True))
         self.assertEqual(api["rolesIds"], [roles["ER Import"]["id"]])
         self.assertNotIn("password", fake.writes()[-1]["data"])
-        self.assertEqual(json.loads(out)["role"]["created"], 2)
+        self.assertEqual(json.loads(out)["role"]["created"], 3)
 
     def test_api_key_goes_only_to_a_new_0600_file(self):
         fake = FakeEspo()
@@ -327,12 +327,16 @@ class TestProvisionAccess(TmpDir):
 
         def spy(method, url, headers, body):
             if method == "POST" and "/api/v1/User" in url:
-                seen.append(os.path.lexists(key) and stat.S_IMODE(os.stat(key).st_mode))
+                # each new API user has its own private key file: the importer's is the one named, any
+                # further one's sits beside it and is named for the user (CRM-ACC-001B item 9)
+                name = json.loads(body)["userName"]
+                path = key if name == "er-import" else key.replace(".env", f".{name}.env")
+                seen.append(os.path.lexists(path) and stat.S_IMODE(os.stat(path).st_mode))
             return request(method, url, headers, body)
         fake.request = spy
         code, _, err = self.provision_access(fake)
         self.assertEqual(code, 0, err)
-        self.assertEqual(seen, [0o600], "key file must exist (0600) when the user is created")
+        self.assertEqual(seen, [0o600, 0o600], "each key file must exist (0600) when its user is created")
 
     def test_key_file_that_cannot_be_opened_creates_no_api_user(self):
         fake = FakeEspo()
@@ -360,8 +364,8 @@ class TestProvisionAccess(TmpDir):
         self.assertFalse(os.path.lexists(self.path("key2.env")))
         counts = json.loads(out)
         self.assertEqual(counts["team"], {"created": 0, "updated": 0, "unchanged": 3})
-        self.assertEqual(counts["role"], {"created": 0, "updated": 0, "unchanged": 2})
-        self.assertEqual(counts["apiUser"], {"created": 0, "updated": 0, "unchanged": 1})
+        self.assertEqual(counts["role"], {"created": 0, "updated": 0, "unchanged": 3})
+        self.assertEqual(counts["apiUser"], {"created": 0, "updated": 0, "unchanged": 2})
         self.assertNotIn(API_KEY_SENTINEL, out + err)
 
     def test_role_info_is_never_sent_and_a_rerun_is_unchanged(self):
@@ -369,14 +373,14 @@ class TestProvisionAccess(TmpDir):
         fake = FakeEspo(drop_unknown=True)
         self.assertEqual(self.provision_access(fake)[0], 0)
         role_writes = [c for c in fake.writes() if c["path"].startswith("Role")]
-        self.assertEqual(len(role_writes), 2)
+        self.assertEqual(len(role_writes), 3)
         self.assertFalse([c for c in role_writes if "info" in c["data"]])
         fake.calls.clear()
         code, out, err = self.provision_access(fake, "key2.env")
         self.assertEqual(code, 0, err)
         self.assertEqual(fake.writes(), [])
         self.assertNotIn("info", err)
-        self.assertEqual(json.loads(out)["role"], {"created": 0, "updated": 0, "unchanged": 2})
+        self.assertEqual(json.loads(out)["role"], {"created": 0, "updated": 0, "unchanged": 3})
 
     def test_settings_are_set_once_with_only_the_differing_keys(self):
         # CRM-008 change 2.

@@ -37,6 +37,8 @@ import identity_matrix as matrix  # noqa: E402
 import identity_report  # noqa: E402
 import release_settings  # noqa: E402
 import test_beta as tb  # noqa: E402
+import tooling_env as tooling_secret  # noqa: E402
+from tooling_env import tooling_env  # noqa: E402
 
 import importlib.util  # noqa: E402
 
@@ -1010,8 +1012,7 @@ class FakeEspo:
 
 
 class TestIdentityReport(unittest.TestCase):
-    ENV = {crm_api.ENV_BASE_URL: "http://crm.example.invalid:8180", crm_api.ENV_USERNAME: "u",
-           crm_api.ENV_PASSWORD: "p"}
+    ENV = {crm_api.ENV_BASE_URL: "http://crm.example.invalid:8180", **tooling_env("er-reader")}
 
     def run_main(self, fake, env=None):
         import io
@@ -1048,7 +1049,7 @@ class TestIdentityReport(unittest.TestCase):
     def test_the_report_names_no_credential(self):
         code, out = self.run_main(FakeEspo({"c1": "a1"}, {"a1": []}))
         self.assertNotIn("p", set(json.loads(out)) - {"count", "contactIds"})
-        self.assertNotIn(self.ENV[crm_api.ENV_PASSWORD] + "@", out)
+        self.assertNotIn(tooling_secret.SECRET, out)
 
 
 if __name__ == "__main__":

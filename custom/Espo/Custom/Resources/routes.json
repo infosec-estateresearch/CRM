@@ -1,0 +1,7 @@
+[
+    {
+        "route": "/MassAction",
+        "method": "post",
+        "actionClassName": "Espo\\Custom\\Classes\\Identity\\Api\\PostMassAction"
+    }
+]
