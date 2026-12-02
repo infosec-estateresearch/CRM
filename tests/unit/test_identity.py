@@ -748,25 +748,26 @@ FAKE_SETTINGS_DOCKER = r"""#!/usr/bin/env bash
 cat > /dev/null  # `docker compose exec -T` forwards, and so consumes, its standard input
 echo "$*" >> "$FAKE_DOCKER_LOG"
 name=""
-if [[ "$*" =~ array_key_exists\(\'([A-Za-z0-9]+)\' ]]; then name=${BASH_REMATCH[1]}
-elif [[ "$*" =~ \[\'([A-Za-z0-9]+)\'\] ]]; then name=${BASH_REMATCH[1]}; fi
+if [[ "$*" =~ array_key_exists\(\'([A-Za-z0-9]+)\' ]]; then name=${BASH_REMATCH[1]}; fi
 case "$*" in
     *"config:set ${FAKE_SET_FAILS:-%none%} "*) exit 1 ;;
     *array_key_exists*)
         if [ "$name" = "${FAKE_UNKNOWN:-%none%}" ]; then printf false; else printf true; fi ;;
-    *"data/config.php"*)
-        case "$name" in
-            cleanupDeletedRecords|cleanupAudit|adminExtensionUpload) val=false ;;
-            authAnotherUserDisabled|adminPanelIframeDisabled|exportDisabled) val=true ;;
-            cleanupActionHistoryPeriod) val="'6 months'" ;;
-            cleanupAuthLogPeriod) val="'13 months'" ;;
-            *) val=NULL ;;
-        esac
-        if [ "$name" = "${FAKE_WRONG:-%none%}" ]; then val=${FAKE_WRONG_VALUE-NULL}; fi
-        printf '%s' "$val" ;;
+    *config-internal*)
+        # The read-back: the snippet itself runs, in a stand-in for the application's directory that holds
+        # the data/ files the test wrote (the last argument is the PHP code).
+        cd "$FAKE_APP_DIR" && php -r "${@: -1}" ;;
 esac
 exit 0
 """
+
+# What the release settings must read back as, and the names the platform keeps in data/config-internal.php
+# (it lists them in systemConfig.php) instead of data/config.php.
+RELEASE_READ_BACK = {
+    "cleanupDeletedRecords": "false", "cleanupAudit": "false", "cleanupActionHistoryPeriod": "'6 months'",
+    "cleanupAuthLogPeriod": "'13 months'", "adminExtensionUpload": "false", "authAnotherUserDisabled": "true",
+    "adminPanelIframeDisabled": "true", "exportDisabled": "true"}
+STORED_INTERNALLY = ("adminExtensionUpload", "authAnotherUserDisabled", "adminPanelIframeDisabled")
 
 
 class TestApplyReleaseSettings(tb.ShellEnv):
@@ -778,6 +779,30 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         with open(self.env_file, "w") as fh:
             fh.write(tb.env_text())
         os.chmod(self.env_file, 0o600)
+        self.app = os.path.join(self.tmp, "app")
+        os.makedirs(os.path.join(self.app, "data"))
+        self.store()
+
+    def store(self, config=None, internal=None, state=None):
+        """Write the stand-in's data files. Defaults: each setting where the platform keeps it and with the exact
+        read-back value. config/internal/state map a name to a PHP literal, or to None to leave the name out."""
+        files = {"config": {n: v for n, v in RELEASE_READ_BACK.items() if n not in STORED_INTERNALLY},
+                 "config-internal": {n: v for n, v in RELEASE_READ_BACK.items() if n in STORED_INTERNALLY},
+                 "state": {}}
+        for key, change in (("config", config), ("config-internal", internal), ("state", state)):
+            for name, literal in (change or {}).items():
+                if literal is None:
+                    files[key].pop(name, None)
+                else:
+                    files[key][name] = literal
+        for key, values in files.items():
+            with open(os.path.join(self.app, "data", key + ".php"), "w") as fh:
+                fh.write("<?php\nreturn [" + "".join(f"'{n}' => {v}, " for n, v in values.items()) + "];\n")
+
+    def store_wrong(self, name, literal):
+        """The setting wrong (or, with None, missing) in the file that holds it."""
+        key = "internal" if name in STORED_INTERNALLY else "config"
+        self.store(**{key: {name: literal}})
 
     def step(self, code, extra=None):
         script = (f"set -euo pipefail; . {tb.SCRIPTS}/deploy_release.sh; "
@@ -786,7 +811,7 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         env = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "CRM_RUNTIME_DIR": self.runtime,
                "CRM_TEST_ROOT": os.path.join(self.tmp, "runtime"), "REAL_STAT": shutil.which("stat"),
                "FAKE_ROOT_DIR": os.path.join(self.tmp, "runtime"), "FAKE_DOCKER_LOG": self.log,
-               "HOME": self.tmp, "TMPDIR": self.tmp}
+               "HOME": self.tmp, "TMPDIR": self.tmp, "FAKE_APP_DIR": self.app}
         env.update(extra or {})
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=60,
                               stdin=subprocess.DEVNULL)
@@ -804,18 +829,50 @@ class TestApplyReleaseSettings(tb.ShellEnv):
                                 "adminPanelIframeDisabled true --type=bool",
                                 "exportDisabled true --type=bool"])
         self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 8)
-        self.assertEqual(len([c for c in calls if "data/config.php" in c and "array_key_exists" not in c]), 8)
+        self.assertEqual(len([c for c in calls if "config-internal" in c]), 8)
 
     def test_a_wrong_read_back_fails_the_deploy(self):
         for name, wrong in (("cleanupDeletedRecords", "true"), ("cleanupDeletedRecords", "'false'"),
-                            ("cleanupAudit", "NULL"), ("cleanupActionHistoryPeriod", "'15 months'"),
-                            ("cleanupAuthLogPeriod", "'2 months'"), ("cleanupAuthLogPeriod", "")):
+                            ("cleanupAudit", None), ("cleanupActionHistoryPeriod", "'15 months'"),
+                            ("cleanupAuthLogPeriod", "'2 months'"), ("cleanupAuthLogPeriod", None),
+                            ("adminExtensionUpload", "true"), ("adminExtensionUpload", "'false'"),
+                            ("adminExtensionUpload", None), ("authAnotherUserDisabled", "false"),
+                            ("adminPanelIframeDisabled", "NULL"), ("adminPanelIframeDisabled", None),
+                            ("exportDisabled", "false")):
             with self.subTest(setting=name, read_back=wrong):
-                res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED",
-                                extra={"FAKE_WRONG": name, "FAKE_WRONG_VALUE": wrong})
+                self.store_wrong(name, wrong)
+                res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
                 self.assertEqual(res.returncode, 1)
                 self.assertIn(f"setting {name} read back as", res.stderr)
                 self.assertNotIn("NOT-REACHED", res.stdout)
+
+    def test_a_value_the_platform_keeps_in_the_internal_file_only_passes(self):
+        """CRM-ACC-001AR C1: adminExtensionUpload sits in data/config-internal.php and nowhere in data/config.php."""
+        for name in STORED_INTERNALLY:
+            with open(os.path.join(self.app, "data", "config.php")) as fh:
+                self.assertNotIn(f"'{name}'", fh.read())
+            with open(os.path.join(self.app, "data", "config-internal.php")) as fh:
+                self.assertIn(f"'{name}'", fh.read())
+        res = self.step(f"apply_release_settings {REPO}; echo REACHED")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("REACHED", res.stdout)
+
+    def test_the_read_back_follows_the_platforms_merge_order(self):
+        """Later files override earlier ones, as Espo\\Core\\Utils\\Config::load merges them."""
+        # a stale wrong value in data/config.php under a right one in the internal file: the right one is stored
+        self.store(config={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo REACHED")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # the reverse: a right value in data/config.php under a wrong internal one is not what the platform reads
+        self.store(config={"adminExtensionUpload": "false"}, internal={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("setting adminExtensionUpload read back as 'true'", res.stderr)
+        # data/state.php is merged last
+        self.store(state={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("setting adminExtensionUpload read back as 'true'", res.stderr)
 
     def test_an_unknown_setting_name_fails_the_deploy(self):
         res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED", extra={"FAKE_UNKNOWN": "cleanupAudit"})

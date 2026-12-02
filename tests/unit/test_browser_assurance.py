@@ -689,6 +689,24 @@ class GateTwoCorrectionTests(unittest.TestCase):
         self.assertNotIn("data-name=account]", src.split("def j4_switch_primary_firm")[1].split("def j4_change_enquiry_firm")[0])
         self.assertIn("assignedUser", src)
 
+    def test_the_user_list_route_waits_for_the_user_list_not_the_admin_panel(self):
+        """CRM-ACC-001AR C2: #Admin/users renders the user list, not the administration panel."""
+        src = pathlib.Path(REPO, "scripts", "browser_assurance_journeys.py").read_text()
+        self.assertEqual(runner.journeys.USER_LIST, "#main .list-container")
+        self.assertEqual(runner.journeys.USER_LIST_SEARCH, "#main .search-container")
+        for name, nxt in (("def nav_entry", "def users_route"), ("def other_host_name", "def admin_page_has_no_frame")):
+            body = src.split(name)[1].split(nxt)[0]
+            self.assertIn("wait_user_list(", body, name)
+            self.assertNotIn("admin-content", body, name)
+        self.assertEqual(src.split("def other_host_name")[1].split("def admin_page_has_no_frame")[0].count("wait_user_list("), 2)
+
+    def test_wait_user_list_requires_both_the_list_and_its_search_bar(self):
+        seen = []
+        class Page:
+            def wait_for_selector(self, sel, timeout=None): seen.append(sel)
+        runner.journeys.wait_user_list(Page())
+        self.assertEqual(seen, ["#main .list-container", "#main .search-container"])
+
     def test_offered_counts_only_visible_elements(self):
         seen = []
         class Loc:
