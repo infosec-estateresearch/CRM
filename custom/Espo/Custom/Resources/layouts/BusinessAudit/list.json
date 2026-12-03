@@ -1,0 +1,21 @@
+[
+    {
+        "name": "occurredAt",
+        "link": true
+    },
+    {
+        "name": "kind"
+    },
+    {
+        "name": "actorName"
+    },
+    {
+        "name": "entityType"
+    },
+    {
+        "name": "recordName"
+    },
+    {
+        "name": "rowCount"
+    }
+]

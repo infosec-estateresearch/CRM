@@ -1,0 +1,12 @@
+{
+    "formatDefs": {
+        "csv": {
+            "processorClassName": "Espo\\Custom\\Classes\\Audit\\Export\\AuditedCsvProcessor",
+            "processorParamsHandler": "Espo\\Custom\\Classes\\Audit\\Export\\FilterParamsHandler"
+        },
+        "xlsx": {
+            "processorClassName": "Espo\\Custom\\Classes\\Audit\\Export\\AuditedXlsxProcessor",
+            "processorParamsHandler": "Espo\\Custom\\Classes\\Audit\\Export\\XlsxParamsHandler"
+        }
+    }
+}

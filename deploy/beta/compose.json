@@ -4,6 +4,7 @@
     "crm-db": {
       "image": "mariadb:11.4.13@sha256:d1891ede5a559f1086f55053bb8cc1569b0298338c4d72d71725a7f74f6ba620",
       "restart": "unless-stopped",
+      "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}},
       "environment": {
         "MARIADB_DATABASE": "${CRM_DB_NAME:?CRM_DB_NAME must be set in the env file}",
         "MARIADB_USER": "${CRM_DB_USER:?CRM_DB_USER must be set in the env file}",
@@ -36,6 +37,7 @@
     "crm-app": {
       "image": "espocrm/espocrm:10.0.12@sha256:b50245d1e291b2636116b0396ce0d06018ffcded6a6c61c7af2420443a20f3ec",
       "restart": "unless-stopped",
+      "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}},
       "depends_on": {
         "crm-db": {
           "condition": "service_healthy"
@@ -99,6 +101,7 @@
       "image": "espocrm/espocrm:10.0.12@sha256:b50245d1e291b2636116b0396ce0d06018ffcded6a6c61c7af2420443a20f3ec",
       "entrypoint": "docker-daemon.sh",
       "restart": "unless-stopped",
+      "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}},
       "depends_on": {
         "crm-app": {
           "condition": "service_healthy"
@@ -128,6 +131,7 @@
     "crm-beta-edge": {
       "image": "haproxy@sha256:1c3568e520453cc8ba98c39501febcf450429c80e6cc27ecad779961d76e597c",
       "restart": "unless-stopped",
+      "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}},
       "network_mode": "host",
       "user": "haproxy",
       "read_only": true,

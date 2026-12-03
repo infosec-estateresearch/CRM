@@ -1,5 +1,4 @@
 {
-    "exportDisabled": true,
     "actions": {
         "merge": {
             "disabled": true
@@ -12,5 +11,6 @@
         "update": {
             "implementationClassName": "Espo\\Custom\\Classes\\Identity\\MassAction\\MassUpdate"
         }
-    }
+    },
+    "deletedRestorerClassName": "Espo\\Custom\\Classes\\Audit\\EnquiryRestorer"
 }

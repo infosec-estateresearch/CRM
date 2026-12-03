@@ -29,4 +29,8 @@ while IFS=$'\t' read -r name kind value expect; do
     echo "setting $name: $got"
 done <<< "$rows"
 compose exec -T -u www-data -w /var/www/html crm-app php bin/command clear-cache </dev/null >/dev/null
+# CRM-AUDIT: the application log settings (90 daily files, no trace, no SQL text) travel with the release too; the
+# check also reads each container's log size bound back.
+python3 -I -B "$here/log_retention.py" apply "$1" || die "log settings could not be applied"
+python3 -I -B "$here/log_retention.py" check "$1" || die "log retention and bounds check failed"
 echo "release settings applied and read back"

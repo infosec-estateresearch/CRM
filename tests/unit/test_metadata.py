@@ -236,7 +236,7 @@ class TestDuplicateChecks(unittest.TestCase):
                                     or root == CONTROLLERS  # CRM-008
                                     or re.search(
                                         r"[\\/]Hooks[\\/](Account|Contact|Opportunity|Email|Task|"
-                                        r"IdentityAudit|SecurityEvent|User|UserData)$",  # CRM-IDINT-001; CRM-ACC-001C
+                                        r"IdentityAudit|SecurityEvent|BusinessAudit|Export|User|UserData)$",  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT
                                         root), root)
 
 
@@ -275,7 +275,9 @@ class TestControllers(unittest.TestCase):
         names = sorted(f[:-4] for f in os.listdir(CONTROLLERS) if f.endswith(".php"))
         # CRM-IDINT-001R: merge is refused by recordDefs actions.merge.disabled, so the Account and
         # Contact merge controllers of CRM-IDINT-001 are gone again.
-        self.assertEqual(names, sorted(self.custom_entity_scopes()))
+        # CRM-AUDIT: Opportunity is the one platform scope with a controller of its own (the guarded, audited restore).
+        self.assertEqual([n for n in names if n != "Opportunity"], sorted(self.custom_entity_scopes()))
+        self.assertIn("Opportunity", names)
 
     @unittest.skipUnless(shutil.which("php"), "php not installed")
     def test_controllers_lint(self):

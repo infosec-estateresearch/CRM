@@ -22,7 +22,7 @@
           "create": "yes",
           "read": "all",
           "edit": "all",
-          "delete": "no",
+          "delete": "all",
           "stream": "all"
         },
         "Call": {
@@ -93,6 +93,13 @@
           "stream": "all"
         },
         "IdentityAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
+        "BusinessAudit": {
           "create": "no",
           "read": "all",
           "edit": "no",
@@ -263,11 +270,11 @@
       "messagePermission": "all",
       "portalPermission": "no",
       "groupEmailAccountPermission": "no",
-      "exportPermission": "no",
+      "exportPermission": "yes",
       "massUpdatePermission": "yes",
       "dataPrivacyPermission": "no",
       "followerManagementPermission": "all",
-      "auditPermission": "no",
+      "auditPermission": "yes",
       "mentionPermission": "all",
       "userCalendarPermission": "all",
       "lockPermission": "no"
@@ -365,6 +372,13 @@
           "stream": "all"
         },
         "IdentityAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
+        "BusinessAudit": {
           "create": "no",
           "read": "all",
           "edit": "no",
@@ -636,6 +650,13 @@
           "stream": "all"
         },
         "IdentityAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
+        "BusinessAudit": {
           "create": "no",
           "read": "all",
           "edit": "no",

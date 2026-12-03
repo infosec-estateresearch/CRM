@@ -427,13 +427,13 @@ class TestProvisionAccess(TmpDir):
         self.provision_access(fake)
         staff = next(r for r in fake.records["Role"].values() if r["name"] == "ER User")
         staff["data"]["Account"]["delete"] = "all"
-        staff["exportPermission"] = "yes"
+        staff["massUpdatePermission"] = "no"  # CRM-AUDIT: exportPermission is now 'yes' by design
         fake.calls.clear()
         code, _, err = self.provision_access(fake, "key2.env")
         self.assertEqual(code, 0, err)
         self.assertEqual([(c["method"], c["path"]) for c in fake.writes()],
                          [("PUT", f"Role/{staff['id']}")])
-        self.assertEqual(set(fake.writes()[0]["data"]), {"data", "exportPermission"})
+        self.assertEqual(set(fake.writes()[0]["data"]), {"data", "massUpdatePermission"})
         self.assertEqual(staff["data"]["Account"]["delete"], "no")
 
     def test_existing_key_file_is_refused_before_any_http(self):

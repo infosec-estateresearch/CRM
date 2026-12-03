@@ -181,6 +181,25 @@ class TestBetaBindPolicy(unittest.TestCase):
                     self.assertNotEqual(errors, [])
                     if key != "network_mode" or svc != ca.EDGE_SERVICE:
                         self.assertIn(f"{svc}: key {key!r} is not allowed", errors)
+        # CRM-AUDIT: a log bound is allowed, but only in the one shape.
+        for svc in ("crm-db", "crm-app", "crm-daemon", ca.EDGE_SERVICE):
+            with self.subTest(service=svc, logging="good"):
+                d = self.doc()
+                d["services"][svc]["logging"] = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}}
+                self.assertEqual(ca.check_beta_compose(d), [])
+        for bad in ({"driver": "syslog", "options": {"max-size": "10m", "max-file": "5"}},
+                    {"driver": "json-file"},
+                    {"driver": "json-file", "options": {"max-size": "10m"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5", "labels": "x"}},
+                    {"driver": "json-file", "options": {"max-size": "lots", "max-file": "5"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "0"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}, "extra": 1},
+                    "json-file", None):
+            with self.subTest(logging=bad):
+                d = self.doc()
+                d["services"]["crm-app"]["logging"] = bad
+                self.assertIn("crm-app: logging must be the json-file driver with max-size and max-file only",
+                              ca.check_beta_compose(d))
         for key in ("cap_drop", "read_only", "security_opt", "user", "network_mode"):
             with self.subTest(service="crm-db", edge_only_key=key):
                 d = self.doc()

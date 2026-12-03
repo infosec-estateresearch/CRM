@@ -1,5 +1,4 @@
 {
-    "exportDisabled": true,
     "duplicateWhereBuilderClassName": "Espo\\Custom\\Classes\\DuplicateWhereBuilders\\Account",
     "actions": {
         "merge": {

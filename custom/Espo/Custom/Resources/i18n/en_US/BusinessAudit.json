@@ -1,0 +1,30 @@
+{
+    "labels": {
+        "BusinessAudit": "Business audit"
+    },
+    "scopeNames": {
+        "BusinessAudit": "Business audit"
+    },
+    "scopeNamesPlural": {
+        "BusinessAudit": "Business audit"
+    },
+    "fields": {
+        "name": "Name",
+        "occurredAt": "Time (UTC)",
+        "kind": "Kind",
+        "actorId": "Actor ID",
+        "actorName": "Actor",
+        "entityType": "Record type",
+        "recordId": "Record ID",
+        "recordName": "Record",
+        "rowCount": "Rows",
+        "detail": "Detail"
+    },
+    "options": {
+        "kind": {
+            "exportCompleted": "Export",
+            "enquiryDeleted": "Enquiry deleted",
+            "enquiryRestored": "Enquiry restored"
+        }
+    }
+}

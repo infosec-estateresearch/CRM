@@ -659,10 +659,6 @@ def j5_unlink_primary_firm(c):
     return observed, "Contact", f["contact"]["id"], {"accountId": f["firm"]["id"]}
 
 
-def j5_delete_enquiry_record(c):
-    return delete_record(c, "Opportunity", "enquiry")
-
-
 def j5_delete_enquiry_list(c):
     return list_action(c, "Opportunity", ["enquiry"], "remove")
 
@@ -1185,6 +1181,174 @@ def j8_second_factor(c):
     return "performed", "User", acct["id"], {"passwordChangeRequired": False}
 
 
+# --- J9 audit (CRM-AUDIT) ----------------------------------------------------------------------------------
+# Both user types export business records, delete and restore enquiries, read the change history; security and
+# operational logs are administrator-only; the audit records themselves can be neither changed nor deleted. Each step
+# that acts counts the business audit records of the acting account before and after, by API as administrator: the
+# action must have left exactly one.
+
+def audit_ids(c, kind, record_id=None, actor=True):
+    params = {"maxSize": 200, "where[0][type]": "equals", "where[0][attribute]": "kind", "where[0][value]": kind}
+    n = 1
+    if actor:
+        params.update({f"where[{n}][type]": "equals", f"where[{n}][attribute]": "actorName", f"where[{n}][value]": c.user})
+        n += 1
+    if record_id:
+        params.update({f"where[{n}][type]": "equals", f"where[{n}][attribute]": "recordId", f"where[{n}][value]": record_id})
+    return {r["id"] for r in c.admin.call("GET", "BusinessAudit", params=params)["list"]}
+
+
+def exactly_one_new(before, after, what):
+    new = after - before
+    if len(new) != 1:
+        raise RuntimeError(f"{what}: {len(new)} audit records were made, not 1")
+    return next(iter(new))
+
+
+def j9_export(c):
+    fixtures(c)
+    need(c, "firm")
+    before = audit_ids(c, "exportCompleted")
+    if not list_open(c, "Account"):
+        return "not offered", "Account", None, None
+    list_search(c, f"%{c.tag}{slug(c)}")
+    p = c.page
+    p.check(f"tr[data-id='{c.fx['firm']['id']}'] input.record-checkbox", timeout=STEP_MS)
+    open_menu(c, ".actions-button", "a[data-action=follow]")  # V-1
+    if not offered(p, "a[data-action=export]"):
+        return "not offered", "Account", c.fx["firm"]["id"], None
+    click_visible(p, "a[data-action=export]")
+    p.wait_for_selector(".modal button[data-name=export]", timeout=STEP_MS)
+    # The client starts the download by navigating the page to the file's address; the browser reports that as a
+    # failed request when it turns the answer into a download, which no declaration can express. So the navigation
+    # is answered "no content" (the page stays where it is) and the file is fetched by the browser's own request
+    # context, which holds the same session: it must be delivered whole (200, a real size).
+    addresses = []
+
+    def intercept(route):
+        addresses.append(route.request.url)
+        route.fulfill(status=204)
+
+    p.route("**/?entryPoint=download*", intercept)
+    p.click(".modal button[data-name=export]")
+    deadline = time.time() + STEP_MS * 2 / 1000
+    while not addresses and time.time() < deadline:
+        p.wait_for_timeout(250)
+    if not addresses:
+        raise RuntimeError("the export did not start a download")
+    file = p.context.request.get(addresses[0])
+    body = file.body()
+    if file.status != 200 or len(body) < 50:
+        raise RuntimeError(f"the exported file was not delivered whole: {file.status}, {len(body)} bytes")
+    exactly_one_new(before, audit_ids(c, "exportCompleted"), "export")
+    return "performed", "Account", c.fx["firm"]["id"], None
+
+
+def j9_enquiry(c, label):
+    close = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400 * 30))
+    owner = c.admin.call("GET", "User", params={"where[0][type]": "equals", "where[0][attribute]": "userName",
+                                                "where[0][value]": c.user})["list"][0]["id"]
+    return make_record(c, "Opportunity", {"name": name(c, label), "accountId": c.fx["firm"]["id"], "closeDate": close,
+                                          "amount": 1000, "amountCurrency": "GBP", "assignedUserId": owner})
+
+
+def j9_delete_enquiry(c):
+    fixtures(c)
+    need(c, "firm")
+    rid = j9_enquiry(c, "J9Delete")
+    before = audit_ids(c, "enquiryDeleted", rid)
+    if open_screen(c, f"Opportunity/view/{rid}", ".detail-button-container") == "denied":
+        return "not offered", "Opportunity", rid, {"deleted": False}
+    p = c.page
+    open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
+    if not offered(p, "[data-action=delete]"):
+        return "not offered", "Opportunity", rid, {"deleted": False}
+    click_visible(p, "[data-action=delete]")
+    p.click(".modal [data-name=confirm]")
+    observed = outcome_refused(p)
+    if observed != "performed":
+        return observed, "Opportunity", rid, {"deleted": False}
+    exactly_one_new(before, audit_ids(c, "enquiryDeleted", rid), "enquiry deletion")
+    return "performed", "Opportunity", rid, {"deleted": True}
+
+
+def j9_restore_from_audit(c):
+    """A deleted enquiry cannot be opened by a standard user, so it is found and restored from its audit record."""
+    fixtures(c)
+    need(c, "firm")
+    rid = j9_enquiry(c, "J9Restore")
+    c.admin.call("DELETE", f"Opportunity/{rid}")
+    deleted = audit_ids(c, "enquiryDeleted", rid, actor=False)
+    if len(deleted) != 1:
+        raise RuntimeError("the setup deletion left no single audit record")
+    audit = next(iter(deleted))
+    before = audit_ids(c, "enquiryRestored", rid)
+    if not list_open(c, "BusinessAudit"):
+        return "not offered", "Opportunity", rid, {"deleted": True}
+    p = c.page
+    row = f"tr[data-id='{audit}']"
+    p.wait_for_selector(row, timeout=STEP_MS)  # discoverable in the list, newest first
+    goto(c, f"BusinessAudit/view/{audit}")
+    p.wait_for_selector(".detail-button-container", timeout=STEP_MS)
+    settle(c)
+    if not offered(p, "[data-action=restoreEnquiry]"):
+        return "not offered", "Opportunity", rid, {"deleted": True}
+    click_visible(p, "[data-action=restoreEnquiry]")
+    p.click(".modal [data-name=confirm]")
+    deadline = time.time() + STEP_MS / 1000
+    while time.time() < deadline:
+        if not c.admin.call("GET", f"Opportunity/{rid}").get("deleted"):
+            break
+        p.wait_for_timeout(300)
+    else:
+        return "timeout", "Opportunity", rid, {"deleted": True}
+    exactly_one_new(before, audit_ids(c, "enquiryRestored", rid), "enquiry restoration")
+    return "performed", "Opportunity", rid, {"deleted": False}
+
+
+def j9_history(c):
+    fixtures(c)
+    need(c, "firm", "enquiry")
+    put(c, "Account", c.fx["firm"]["id"], {"type": "Tier 2"})  # an audited field, so the history has an entry
+    for entity, key in (("Account", "firm"), ("Opportunity", "enquiry")):
+        rid = c.fx[key]["id"]
+        if open_screen(c, f"{entity}/view/{rid}", ".detail-button-container") == "denied":
+            return "not offered", entity, rid, None
+        open_menu(c, ".detail-button-container .dropdown-toggle", "[data-action=viewUserAccess]")  # V-1
+        if not offered(c.page, "[data-action=viewAuditLog]"):
+            return "not offered", entity, rid, None
+        click_visible(c.page, "[data-action=viewAuditLog]")
+        c.page.wait_for_selector(".modal .record, .modal .list-container", timeout=STEP_MS)
+        settle(c)
+        if c.page.query_selector(REFUSAL):
+            return "refused", entity, rid, None
+    return "performed", "Opportunity", c.fx["enquiry"]["id"], None
+
+
+def j9_security_logs(c):
+    """Sign-in records and security events: the administrator reads them, a standard user is turned away."""
+    result = open_screen(c, "Admin/authLog", "tr[data-id]")
+    return ("performed" if result == "ready" else "not offered"), "AuthLogRecord", None, None
+
+
+def j9_audit_records_protected(c):
+    if not list_open(c, "BusinessAudit"):
+        return "not offered", "BusinessAudit", None, None
+    rid = c.page.get_attribute("tr[data-id]", "data-id")
+    before = snapshot(c, "BusinessAudit", [rid])
+    open_screen(c, f"BusinessAudit/view/{rid}", ".detail-button-container")
+    p = c.page
+    if p.locator(".detail-button-container").first.locator("[data-action=edit]:visible").count():
+        raise RuntimeError("an audit record offers Edit")
+    if p.locator(".dropdown-toggle:visible").count():
+        p.locator(".detail-button-container .dropdown-toggle:visible").first.click(timeout=STEP_MS)
+        if offered(p, "[data-action=delete]") or offered(p, "[data-action=edit]"):
+            raise RuntimeError("an audit record offers Edit or Remove")
+    refuse_direct(c, "BusinessAudit", [rid], before, "DELETE", f"BusinessAudit/{rid}")
+    refuse_direct(c, "BusinessAudit", [rid], before, "PUT", f"BusinessAudit/{rid}", {"rowCount": 99})
+    return "not offered", "BusinessAudit", rid, None
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -1197,7 +1361,7 @@ JOURNEY_STEPS = {
     "J5": {"delete-firm-record": j5_delete_firm_record, "delete-contact-record": j5_delete_contact_record,
            "delete-firm-list": j5_delete_firm_list, "delete-contact-list": j5_delete_contact_list,
            "delete-contact-related": j5_delete_contact_related,
-           "delete-enquiry-record": j5_delete_enquiry_record, "delete-enquiry-list": j5_delete_enquiry_list,
+           "delete-enquiry-list": j5_delete_enquiry_list,
            "wip-absent": j5_wip_absent,
            "merge-firm": j5_merge_firm, "merge-contact": j5_merge_contact, "merge-enquiry": j5_merge_enquiry,
            "unlink-primary-firm": j5_unlink_primary_firm,
@@ -1211,4 +1375,7 @@ JOURNEY_STEPS = {
     "J8": {"generate-for-new-user": j8_generate_for_new_user, "create-user-generated": j8_create_user_generated,
            "first-sign-in-change": j8_first_sign_in_change, "reset-ends-sessions": j8_reset_ends_sessions,
            "second-factor": j8_second_factor},
+    "J9": {"export": j9_export, "delete-enquiry": j9_delete_enquiry, "restore-from-audit": j9_restore_from_audit,
+           "history": j9_history, "security-logs": j9_security_logs,
+           "audit-records-protected": j9_audit_records_protected},
 }
