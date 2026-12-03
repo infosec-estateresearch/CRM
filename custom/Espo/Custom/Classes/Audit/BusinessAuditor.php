@@ -4,6 +4,7 @@ namespace Espo\Custom\Classes\Audit;
 
 use Espo\Core\Exceptions\Forbidden;
 use Espo\Entities\User;
+use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
 use Throwable;
 
@@ -11,7 +12,8 @@ use Throwable;
  * CRM-AUDIT (A1, A3, A11): writes one BusinessAudit record for an export, an enquiry deletion or an enquiry
  * restoration: actor, UTC time, record type, record, row count and a short detail. The record is read back; if it
  * cannot be stored the caller is refused, so the action does not succeed without its record. Nothing secret is ever
- * passed in: callers give identifiers, names, counts and the filter the user typed.
+ * passed in: callers give identifiers, names, counts and the filter the user typed. A scheduled export runs as the
+ * system user; its record names the account that asked for it ($onBehalfOf).
  */
 class BusinessAuditor
 {
@@ -35,8 +37,12 @@ class BusinessAuditor
         string $recordId,
         string $recordName,
         ?int $rowCount,
-        string $detail = ''
+        string $detail = '',
+        ?Entity $onBehalfOf = null
     ): void {
+        $actorId = (string) ($onBehalfOf ? $onBehalfOf->getId() : $this->actor->getId());
+        $actorName = (string) ($onBehalfOf ? $onBehalfOf->get('userName') : $this->actor->getUserName());
+
         try {
             if (strlen($detail) > self::DETAIL_LIMIT) {
                 $detail = substr($detail, 0, self::DETAIL_LIMIT) . '...';
@@ -48,8 +54,8 @@ class BusinessAuditor
                 'name' => $kind . ' ' . $entityType . ' ' . $recordId,
                 'occurredAt' => gmdate('Y-m-d H:i:s'),
                 'kind' => $kind,
-                'actorId' => (string) $this->actor->getId(),
-                'actorName' => (string) $this->actor->getUserName(),
+                'actorId' => $actorId,
+                'actorName' => $actorName,
                 'entityType' => $entityType,
                 'recordId' => $recordId,
                 'recordName' => $recordName,
@@ -65,7 +71,7 @@ class BusinessAuditor
                 !$stored ||
                 $stored->get('kind') !== $kind ||
                 $stored->get('recordId') !== $recordId ||
-                $stored->get('actorId') !== (string) $this->actor->getId() ||
+                $stored->get('actorId') !== $actorId ||
                 $stored->get('rowCount') !== $rowCount
             ) {
                 throw new \RuntimeException('read-back differs');

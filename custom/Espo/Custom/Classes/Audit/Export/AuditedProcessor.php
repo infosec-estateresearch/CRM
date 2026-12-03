@@ -2,8 +2,11 @@
 
 namespace Espo\Custom\Classes\Audit\Export;
 
+use Espo\Core\Exceptions\Forbidden;
 use Espo\Core\InjectableFactory;
 use Espo\Custom\Classes\Audit\BusinessAuditor;
+use Espo\Entities\User;
+use Espo\ORM\EntityManager;
 use Espo\Tools\Export\Collection;
 use Espo\Tools\Export\Processor;
 use Espo\Tools\Export\Processor\Params;
@@ -19,10 +22,13 @@ use Psr\Http\Message\StreamInterface;
 abstract class AuditedProcessor implements Processor
 {
     public const FILTER_PARAM = 'erAuditFilter';
+    public const REQUESTER_PARAM = 'erRequestedById';
 
     public function __construct(
         private InjectableFactory $injectableFactory,
         private BusinessAuditor $auditor,
+        private User $user,
+        private EntityManager $entityManager,
     ) {}
 
     /** @return class-string<Processor> */
@@ -32,6 +38,8 @@ abstract class AuditedProcessor implements Processor
 
     public function process(Params $params, Collection $collection): StreamInterface
     {
+        $requester = $this->requester($params);
+
         $counting = new CountingCollection($collection);
 
         $stream = $this->injectableFactory
@@ -52,9 +60,32 @@ abstract class AuditedProcessor implements Processor
             '',
             (string) $params->getFileName(),
             $counting->count,
-            $detail === false ? '' : $detail
+            $detail === false ? '' : $detail,
+            $requester
         );
 
         return $stream;
+    }
+
+    /**
+     * A direct export runs as the person who asked. A scheduled one runs as the system user, so its requester is the
+     * one Hooks/Export/BindRequester.php wrote into the request when it was scheduled (a client cannot set it: that
+     * hook overwrites it, and a direct export ignores it). An export that cannot be attributed is refused before any
+     * file is built.
+     */
+    private function requester(Params $params): ?\Espo\ORM\Entity
+    {
+        if (!$this->user->isSystem()) {
+            return null;
+        }
+
+        $id = $params->getParam(self::REQUESTER_PARAM);
+        $requester = is_string($id) && $id !== '' ? $this->entityManager->getEntityById('User', $id) : null;
+
+        if (!$requester) {
+            throw new Forbidden('The scheduled export has no requester, so it was refused.');
+        }
+
+        return $requester;
     }
 }

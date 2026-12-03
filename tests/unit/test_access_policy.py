@@ -564,6 +564,7 @@ class TestHookFile(unittest.TestCase):
             os.path.join("IdentityAudit", "ProtectIdentityAudit.php"),
             os.path.join("SecurityEvent", "ProtectSecurityEvent.php"),   # CRM-ACC-001C
             os.path.join("BusinessAudit", "ProtectBusinessAudit.php"),   # CRM-AUDIT
+            os.path.join("Export", "BindRequester.php"),   # CRM-AUDIT: the requester of a scheduled export
             os.path.join("User", "PasswordEvents.php"),
             os.path.join("UserData", "TwoFactorEvents.php"),
             os.path.join("Opportunity", "AuditDelete.php"),  # CRM-AUDIT replaces ProtectFromDelete

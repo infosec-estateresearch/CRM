@@ -6,6 +6,12 @@ export.xlsx.three_rows=ok:rows=3|exportCompleted/Account//3
 export.xlsx.no_rows=ok:rows=0|exportCompleted/Account//0
 export.xlsx.audit_unwritable=Forbidden|
 export.xlsx.audit_lies_on_read_back=Forbidden|exportCompleted/Account/x/3
+export.scheduled.actor_is_the_requester=ok:rows=2|exportCompleted/Account//2
+export.scheduled.actor=requester|u9
+export.scheduled.no_requester=Forbidden|
+export.scheduled.unknown_requester=Forbidden|
+export.direct.ignores_a_supplied_requester=ok:rows=2|exportCompleted/Account//2
+export.direct.actor=someone
 export.record.actor=someone|u1
 export.record.detail={"format":"csv","fields":1,"filter":{"where":{"type":"equals","attribute":"name","value":"x"}}}
 export.record.name=Export_Account.csv|Account|2

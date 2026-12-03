@@ -79,6 +79,14 @@ class TestExportIsAuditedOnEveryRoute(unittest.TestCase):
             self.assertEqual(fmt[name]["processorClassName"], f"Espo\\Custom\\Classes\\Audit\\Export\\{cls}")
             self.assertIn("Espo\\Custom\\Classes\\Audit\\Export\\", fmt[name]["processorParamsHandler"])
 
+    def test_a_scheduled_export_is_attributed_to_whoever_asked_for_it(self):
+        hook = read(CUSTOM, "Hooks", "Export", "BindRequester.php")
+        self.assertIn("implements BeforeSave", hook)
+        self.assertIn("withParam(AuditedProcessor", hook)
+        self.assertIn("isNew()", hook)
+        code = read(CUSTOM, "Classes", "Audit", "Export", "AuditedProcessor.php")
+        self.assertLess(code.index("$requester = $this->requester($params);"), code.index("$counting = new CountingCollection"))
+
     def test_the_audit_comes_after_the_file_is_built_and_before_it_is_returned(self):
         code = read(CUSTOM, "Classes", "Audit", "Export", "AuditedProcessor.php")
         self.assertLess(code.index("->process($params, $counting)"), code.index("$this->auditor->record("))
@@ -180,6 +188,13 @@ class TestAuditPhp(unittest.TestCase):
         self.assertEqual(detail["filter"]["where"]["value"], "x")
         self.assertEqual(self.result["export.record.name"], "Export_Account.csv|Account|2")
 
+    def test_a_scheduled_export_names_its_requester_and_one_nobody_asked_for_is_refused(self):
+        self.assertEqual(self.result["export.scheduled.actor_is_the_requester"], "ok:rows=2|exportCompleted/Account//2")
+        self.assertEqual(self.result["export.scheduled.actor"], "requester|u9")
+        self.assertEqual(self.result["export.scheduled.no_requester"], "Forbidden|")
+        self.assertEqual(self.result["export.scheduled.unknown_requester"], "Forbidden|")
+        self.assertEqual(self.result["export.direct.actor"], "someone")  # a supplied requester is ignored
+
     def test_a_restoration_and_its_record_are_one_transaction(self):
         self.assertEqual(self.result["restore.ok"], "ok|enquiryRestored/Opportunity/o1/-")
         self.assertEqual(self.result["restore.ok.still_deleted"], "no")
@@ -195,6 +210,8 @@ class TestAuditMutations(unittest.TestCase):
     MUTATIONS = [
         ("Classes/Audit/Export/AuditedProcessor.php", r"\$this->auditor->record\(", "(fn() => null)(", "no audit call"),
         ("Classes/Audit/Export/AuditedProcessor.php", r"\$counting->count", "99", "wrong row count"),
+        ("Classes/Audit/Export/AuditedProcessor.php", r"if \(!\$this->user->isSystem\(\)\) \{", "if (true) {", "scheduled export not attributed"),
+        ("Classes/Audit/Export/AuditedProcessor.php", r"throw new Forbidden\('The scheduled export has no requester, so it was refused\.'\);", "return null;", "unattributed export allowed"),
         ("Classes/Audit/BusinessAuditor.php", r"throw new Forbidden\('The business audit record could not be stored, so the action was refused\.'\);",
          "return;", "a failed audit write is swallowed"),
         ("Classes/Audit/BusinessAuditor.php", r"\$stored->get\('recordId'\) !== \$recordId \|\|", "false ||",

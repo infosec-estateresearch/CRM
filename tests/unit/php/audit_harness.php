@@ -106,17 +106,34 @@ namespace {
         ?string $filterJson,
         $factoryClass,
         $collectionReflection,
-        $platformProcessor
+        $platformProcessor,
+        ?string $requester = null,
+        bool $system = false
     ): string {
         $factoryClass->processor = $platformProcessor;
         $collection = $collectionReflection->newInstanceWithoutConstructor();
         $collection->rows = $rows;
         $class = $format === 'csv' ? 'Espo\\Custom\\Classes\\Audit\\Export\\AuditedCsvProcessor' : 'Espo\\Custom\\Classes\\Audit\\Export\\AuditedXlsxProcessor';
-        $processor = new $class($factoryClass, new BusinessAuditor($p, $p->userForTest()));
+        $user = $system ? new class extends \CrmTest\FakeUser {
+            public function getId(): string
+            {
+                return 'system';
+            }
+
+            public function isSystem(): bool
+            {
+                return true;
+            }
+        } : $p->userForTest();
+        $processor = new $class($factoryClass, new BusinessAuditor($p, $user), $user, $p);
         $params = (new ProcessorParams('Export_Account.' . $format, ['name'], null))->withEntityType('Account');
 
         if ($filterJson !== null) {
             $params = $params->withParam('erAuditFilter', $filterJson);
+        }
+
+        if ($requester !== null) {
+            $params = $params->withParam('erRequestedById', $requester);
         }
 
         return (string) $processor->process($params, $collection);
@@ -142,6 +159,20 @@ namespace {
         $p->lieOnReadBack = true;
         show("export.$format.audit_lies_on_read_back", $p, fn() => export($format, $p, 3, null, $factoryClass, $collectionReflection, $platformProcessor));
     }
+
+    // A scheduled export runs as the system user; its record names who asked, and an export nobody asked for is refused.
+    $p = new FakePlatform($root);
+    $p->rows['User']['u9'] = ['id' => 'u9', 'userName' => 'requester'];
+    show('export.scheduled.actor_is_the_requester', $p, fn() => export('csv', $p, 2, null, $factoryClass, $collectionReflection, $platformProcessor, 'u9', true));
+    echo 'export.scheduled.actor=' . array_values($p->rows['BusinessAudit'])[0]['actorName'] . '|' . array_values($p->rows['BusinessAudit'])[0]['actorId'] . "\n";
+    $p = new FakePlatform($root);
+    show('export.scheduled.no_requester', $p, fn() => export('csv', $p, 2, null, $factoryClass, $collectionReflection, $platformProcessor, null, true));
+    $p = new FakePlatform($root);
+    show('export.scheduled.unknown_requester', $p, fn() => export('xlsx', $p, 2, null, $factoryClass, $collectionReflection, $platformProcessor, 'nobody', true));
+    $p = new FakePlatform($root);
+    $p->rows['User']['u9'] = ['id' => 'u9', 'userName' => 'requester'];
+    show('export.direct.ignores_a_supplied_requester', $p, fn() => export('csv', $p, 2, null, $factoryClass, $collectionReflection, $platformProcessor, 'u9', false));
+    echo 'export.direct.actor=' . array_values($p->rows['BusinessAudit'])[0]['actorName'] . "\n";
 
     // The record names the actor, format, filter and count.
     $p = new FakePlatform($root);
