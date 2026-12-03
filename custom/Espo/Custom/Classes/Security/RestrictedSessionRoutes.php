@@ -39,8 +39,15 @@ class RestrictedSessionRoutes
         string $path,
         string $userId,
         ?string $bodyUserId,
-        bool $securityRoutes
+        bool $securityRoutes,
+        bool $entryPoint = false
     ): bool {
+        // Entry points (downloads, images, avatars and the like) are served from the site root with the same
+        // resource path as the interface's root request; none of them is open to a restricted account.
+        if ($entryPoint) {
+            return false;
+        }
+
         $key = strtoupper($method) . ' ' . $path;
 
         if (in_array($key, self::SCREEN, true)) {

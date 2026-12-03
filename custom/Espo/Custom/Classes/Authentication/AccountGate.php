@@ -55,7 +55,8 @@ class AccountGate implements OnLogin
             $request->getResourcePath(),
             (string) $user->getId(),
             $this->bodyUserId($request),
-            $this->state->settingsHold()
+            $this->state->settingsHold(),
+            $request->hasQueryParam('entryPoint')
         );
 
         if (!$permitted) {
