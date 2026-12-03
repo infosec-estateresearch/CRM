@@ -720,7 +720,32 @@
             "administrator": "refused",
             "user": "refused"
           },
-          "declarations": {}
+          "declarations": {
+            "administrator": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ],
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
         },
         {
           "id": "contact-group",

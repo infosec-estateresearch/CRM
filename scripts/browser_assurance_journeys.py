@@ -1561,7 +1561,9 @@ def j10_stale_move_refused(c):
     before = fg_audits(c, a)
     click_visible(p, ".panel[data-name=groupMembers] [data-action=fgRemove]")
     fg_confirm(c)
-    if refusal_shown(p) != "refused":
+    try:
+        p.get_by_text("changed by someone else").first.wait_for(state="visible", timeout=STEP_MS)
+    except Exception:
         return "timeout", "Account", a["id"], None
     if fg_of(c, a) != g2["id"] or fg_audits(c, a) != before:
         raise RuntimeError("a refused stale move changed the firm or left an audit record")
