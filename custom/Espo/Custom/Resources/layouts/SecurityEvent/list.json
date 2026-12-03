@@ -1,0 +1,6 @@
+[
+    {"name": "occurredAt", "link": true},
+    {"name": "kind"},
+    {"name": "actorName"},
+    {"name": "targetName"}
+]

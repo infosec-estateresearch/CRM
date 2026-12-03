@@ -8,12 +8,31 @@
             "isCustom": true,
             "layoutListDisabled": true,
             "layoutMassUpdateDisabled": true
+        },
+        "passwordChangeRequired": {
+            "type": "bool",
+            "default": false,
+            "notNull": true,
+            "readOnly": true,
+            "isCustom": true,
+            "audited": false,
+            "layoutListDisabled": true,
+            "layoutDetailDisabled": true,
+            "layoutMassUpdateDisabled": true,
+            "layoutFiltersDisabled": true,
+            "massUpdateDisabled": true,
+            "importDisabled": true,
+            "exportDisabled": true,
+            "customizationDisabled": true,
+            "utility": true
         }
     },
     "indexes": {
         "sfId": {
             "type": "unique",
-            "columns": ["sfId"]
+            "columns": [
+                "sfId"
+            ]
         }
     }
 }

@@ -1,0 +1,10 @@
+[
+    {
+        "label": "Security event",
+        "rows": [
+            [{"name": "occurredAt"}, {"name": "kind"}],
+            [{"name": "actorName"}, {"name": "targetName"}],
+            [{"name": "actorId"}, {"name": "targetId"}]
+        ]
+    }
+]

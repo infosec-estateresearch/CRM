@@ -1,0 +1,6 @@
+{
+    "messages": {
+        "auth2FARequiredHeader": "Account security setup required",
+        "auth2FARequired": "Before you can use ERm you must change any temporary password you were given and set up two-factor authentication with an authenticator application. Choose Proceed, then use the Security screen. You will be asked to sign in again after the password changes."
+    }
+}
