@@ -350,7 +350,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(tmp) if n.startswith("crm-browser-")], [])
         manifest = json.loads(pathlib.Path(out, "manifest.json").read_text())
         self.assertEqual(manifest["commit"], "uncommitted")
-        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
+        self.assertEqual(manifest["journeys"], ["J1", "J10", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         self.assertEqual(len(manifest["steps"]), 2 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
         self.assertNotIn("manifest.json", manifest["files"])
 
@@ -374,7 +374,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(rc, 3)
 
     def test_unknown_journey_is_refused_before_docker(self):
-        for extra in (["--journey", "J10"],):
+        for extra in (["--journey", "J11"],):
             fake = FakeDocker()
             rc, _o, _t = self.go(fake, extra)
             self.assertEqual(rc, 2)
@@ -505,7 +505,7 @@ class DownloadDeclarationTests(unittest.TestCase):
 class JourneyDataTests(unittest.TestCase):
     def test_every_journey_is_declared_for_both_kinds_and_implemented(self):
         doc = core.load_expectations(KINDS)
-        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
+        self.assertEqual(sorted(doc["journeys"]), ["J1", "J10", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         for jid, journey in doc["journeys"].items():
             for st in journey["steps"]:
                 self.assertEqual(sorted(st["expect"]), sorted(KINDS))
@@ -697,9 +697,14 @@ class GateTwoCorrectionTests(unittest.TestCase):
             for st in journey["steps"]:
                 for decls in st["declarations"].values():
                     for d in decls:
-                        if d["type"] == "server-refusal":
+                        if d["type"] == "server-refusal" and d["status"] == 403:
                             self.assertEqual(d["console"][0], "Failed to load resource: the server responded with a status of 403 (Forbidden)")
                             self.assertTrue(d["console"][1].startswith("Server side error 403: "))
+                        elif d["type"] == "server-refusal":
+                            # CRM-FG-001: a stale group move is answered 409 and the screen handles it itself (the
+                            # platform's own error line is not printed), so the one browser line is declared.
+                            self.assertEqual((d["status"], d["console"]), (
+                                409, ["Failed to load resource: the server responded with a status of 409 (Conflict)"]))
 
     def test_base_behaviour_is_declared_not_labelled_not_offered(self):
         j = {s["id"]: s for s in self.steps()["J5"]["steps"]}
