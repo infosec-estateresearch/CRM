@@ -21,13 +21,17 @@ AUDIT_HANDLER_REL = "client/custom/src/handlers/audit-restore-enquiry.js"
 HANDLER = os.path.join(REPO, HANDLER_REL)
 BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
-# The base's relationshipPanels block, byte for byte.
-# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it; this block is the
-# base's branches panel, still byte for byte.
+# The branches panel block, byte for byte.
+# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it. CRM-UX-001 turns Select, Unlink and
+# Remove off on the branches panel (the identity guard always refuses them, so they must not be offered); Create stays,
+# and presets the head office.
 BASE_RELATIONSHIP_PANELS = '''        "branches": {
             "layout": "listForBranches",
             "create": true,
-            "select": true
+            "select": false,
+            "selectDisabled": true,
+            "unlinkDisabled": true,
+            "removeDisabled": true
         }'''
 
 ITEM_KEYS = {"name", "text", "handler", "actionFunction", "acl", "aclScope", "style"}
@@ -274,7 +278,7 @@ class TestClientDefs(unittest.TestCase):
         self.assertNotEqual(check_metadata(doc), [])
 
     def test_a_changed_relationship_panels_text_is_detected(self):
-        raw = read(CLIENTDEFS).replace('"select": true', '"select": false')
+        raw = read(CLIENTDEFS).replace('"selectDisabled": true', '"selectDisabled": false')
         self.assertNotEqual(check_metadata(json.loads(raw), raw), [])
 
 
