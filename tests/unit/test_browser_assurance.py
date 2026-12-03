@@ -350,7 +350,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(tmp) if n.startswith("crm-browser-")], [])
         manifest = json.loads(pathlib.Path(out, "manifest.json").read_text())
         self.assertEqual(manifest["commit"], "uncommitted")
-        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8"])
+        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         self.assertEqual(len(manifest["steps"]), 2 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
         self.assertNotIn("manifest.json", manifest["files"])
 
@@ -374,7 +374,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(rc, 3)
 
     def test_unknown_journey_is_refused_before_docker(self):
-        for extra in (["--journey", "J9"],):
+        for extra in (["--journey", "J10"],):
             fake = FakeDocker()
             rc, _o, _t = self.go(fake, extra)
             self.assertEqual(rc, 2)
@@ -468,10 +468,44 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(ba.main(["verify", self.out, "--commit", "c" * 40]), 1)
 
 
+class DownloadDeclarationTests(unittest.TestCase):
+    """CRM-AUDIT: a file download is declared, exactly, or it fails the step."""
+
+    DECL = [{"type": "download-started", "console": []}]
+    EVENT = {"kind": "requestfailed", "text": "GET /"}
+
+    def test_the_one_declared_event_passes(self):
+        self.assertEqual(core.judge("performed", "performed", True, [self.EVENT], self.DECL), ("passed", []))
+
+    def test_the_event_without_the_declaration_fails(self):
+        verdict, reasons = core.judge("performed", "performed", True, [self.EVENT], [])
+        self.assertEqual(verdict, "failed")
+        self.assertIn("undeclared requestfailed: GET /", reasons)
+
+    def test_a_declaration_without_the_event_fails(self):
+        verdict, reasons = core.judge("performed", "performed", True, [], self.DECL)
+        self.assertEqual(verdict, "failed")
+        self.assertIn("declared but absent: the download's own navigation", reasons)
+
+    def test_a_second_failed_request_is_not_covered(self):
+        verdict, _ = core.judge("performed", "performed", True, [self.EVENT, self.EVENT], self.DECL)
+        self.assertEqual(verdict, "failed")
+        other = {"kind": "requestfailed", "text": "GET /api/v1/Other"}
+        self.assertEqual(core.judge("performed", "performed", True, [self.EVENT, other], self.DECL)[0], "failed")
+
+    def test_only_the_exact_declaration_is_accepted(self):
+        for bad in ({"type": "download-started"}, {"type": "download-started", "console": ["x"]},
+                    {"type": "download-started", "console": [], "extra": 1}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(core.DataError):
+                    core.check_declaration(bad)
+        core.check_declaration(self.DECL[0])
+
+
 class JourneyDataTests(unittest.TestCase):
     def test_every_journey_is_declared_for_both_kinds_and_implemented(self):
         doc = core.load_expectations(KINDS)
-        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8"])
+        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         for jid, journey in doc["journeys"].items():
             for st in journey["steps"]:
                 self.assertEqual(sorted(st["expect"]), sorted(KINDS))

@@ -60,7 +60,7 @@ def declarations_for(step, kind):
 
 
 def check_declaration(decl):
-    """Only the two declarations of WO section 3.4 exist."""
+    """The two declarations of WO section 3.4, and one more (CRM-AUDIT): download-started."""
     kind = decl.get("type")
     if kind == "server-refusal":
         need = {"type", "method", "status", "path_template", "console", "pageerrors"}
@@ -69,6 +69,11 @@ def check_declaration(decl):
     elif kind == "client-access-denied":
         if set(decl) != {"type", "console"}:
             raise DataError("client-access-denied needs exactly type and console")
+    elif kind == "download-started":
+        # The browser reports the navigation that starts a file download as one failed request for the page's own
+        # address. This declares exactly that one event and nothing else (no console line may be declared with it).
+        if decl != {"type": "download-started", "console": []}:
+            raise DataError('download-started is exactly {"type": "download-started", "console": []}')
     else:
         raise DataError(f"unknown declaration type {kind!r}")
     if not all(isinstance(x, str) for x in decl["console"]):
@@ -97,6 +102,8 @@ def undeclared_events(events, declarations):
         missing.append(what)
 
     for d in declarations:
+        if d["type"] == "download-started":
+            take(lambda e: e["kind"] == "requestfailed" and e.get("text") == "GET /", "the download's own navigation")
         if d["type"] == "server-refusal":
             take(lambda e, d=d: e["kind"] == "response" and e["method"] == d["method"]
                  and e["status"] == d["status"] and _path_matches(d["path_template"], e["path"]),

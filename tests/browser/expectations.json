@@ -238,15 +238,6 @@
           "declarations": {}
         },
         {
-          "id": "delete-enquiry-record",
-          "entity": "Opportunity",
-          "expect": {
-            "administrator": "not offered",
-            "user": "not offered"
-          },
-          "declarations": {}
-        },
-        {
           "id": "delete-enquiry-list",
           "entity": "Opportunity",
           "expect": {
@@ -579,6 +570,87 @@
           "expect": {
             "administrator": "performed",
             "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J9": {
+      "title": "audit",
+      "steps": [
+        {
+          "id": "export",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "download-started",
+                "console": []
+              }
+            ],
+            "user": [
+              {
+                "type": "download-started",
+                "console": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "delete-enquiry",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "restore-from-audit",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "history",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "security-logs",
+          "entity": "AuthLogRecord",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "audit-records-protected",
+          "entity": "BusinessAudit",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
           },
           "declarations": {}
         }
