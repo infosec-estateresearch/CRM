@@ -1,0 +1,6 @@
+{
+    "adminRecovery": {
+        "className": "Espo\\Custom\\Classes\\ConsoleCommands\\AdminRecovery",
+        "listed": true
+    }
+}

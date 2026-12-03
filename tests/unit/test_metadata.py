@@ -236,7 +236,7 @@ class TestDuplicateChecks(unittest.TestCase):
                                     or root == CONTROLLERS  # CRM-008
                                     or re.search(
                                         r"[\\/]Hooks[\\/](Account|Contact|Opportunity|Email|Task|"
-                                        r"IdentityAudit)$",  # CRM-IDINT-001: Contact, IdentityAudit
+                                        r"IdentityAudit|SecurityEvent|User|UserData)$",  # CRM-IDINT-001; CRM-ACC-001C
                                         root), root)
 
 

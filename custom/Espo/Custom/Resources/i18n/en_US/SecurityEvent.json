@@ -1,0 +1,31 @@
+{
+    "labels": {
+        "SecurityEvent": "Security event",
+        "Create SecurityEvent": "Create security event"
+    },
+    "scopeNames": {
+        "SecurityEvent": "Security event"
+    },
+    "scopeNamesPlural": {
+        "SecurityEvent": "Security events"
+    },
+    "fields": {
+        "name": "Name",
+        "occurredAt": "Time (UTC)",
+        "kind": "Kind",
+        "actorId": "Actor ID",
+        "actorName": "Actor",
+        "targetId": "Account ID",
+        "targetName": "Account"
+    },
+    "options": {
+        "kind": {
+            "passwordCreated": "Account created with a temporary password",
+            "passwordReset": "Password reset by an administrator",
+            "passwordOwnChange": "Password changed by the account's owner",
+            "passwordConsole": "Password set from the server console",
+            "secondFactorEnrolled": "Second factor enrolled",
+            "secondFactorRemoved": "Second factor removed"
+        }
+    }
+}

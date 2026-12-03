@@ -1,0 +1,86 @@
+{
+    "fields": {
+        "name": {
+            "type": "varchar",
+            "maxLength": 150
+        },
+        "occurredAt": {
+            "type": "datetime",
+            "required": true
+        },
+        "kind": {
+            "type": "enum",
+            "options": [
+                "passwordCreated",
+                "passwordReset",
+                "passwordOwnChange",
+                "passwordConsole",
+                "secondFactorEnrolled",
+                "secondFactorRemoved"
+            ],
+            "isSorted": false
+        },
+        "actorId": {
+            "type": "varchar",
+            "maxLength": 64
+        },
+        "actorName": {
+            "type": "varchar",
+            "maxLength": 255
+        },
+        "targetId": {
+            "type": "varchar",
+            "maxLength": 64
+        },
+        "targetName": {
+            "type": "varchar",
+            "maxLength": 255
+        },
+        "createdAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "modifiedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdBy": {
+            "type": "link",
+            "readOnly": true
+        },
+        "modifiedBy": {
+            "type": "link",
+            "readOnly": true
+        }
+    },
+    "links": {
+        "createdBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "modifiedBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        }
+    },
+    "collection": {
+        "orderBy": "occurredAt",
+        "order": "desc",
+        "textFilterFields": [
+            "targetName",
+            "actorName"
+        ]
+    },
+    "indexes": {
+        "targetId": {
+            "columns": [
+                "targetId"
+            ]
+        },
+        "occurredAt": {
+            "columns": [
+                "occurredAt"
+            ]
+        }
+    }
+}

@@ -743,7 +743,10 @@ class TestReleaseSettings(unittest.TestCase):
 
     def test_the_file_carries_no_secret_or_address(self):
         text = read(REPO, "config", "release-settings.json")
-        self.assertNotRegex(text, r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b|password|token|secret", "release-settings.json")
+        self.assertNotRegex(text, r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", "release-settings.json")
+        # CRM-ACC-001C: setting names such as passwordStrengthLength are names; no value is a secret.
+        for setting in json.loads(text)["settings"]:
+            self.assertNotRegex(json.dumps(setting["value"]), r"(?i)password|token|secret", setting["name"])
 
 
 FAKE_SETTINGS_DOCKER = r"""#!/usr/bin/env bash
@@ -768,7 +771,13 @@ exit 0
 RELEASE_READ_BACK = {
     "cleanupDeletedRecords": "false", "cleanupAudit": "false", "cleanupActionHistoryPeriod": "'6 months'",
     "cleanupAuthLogPeriod": "'13 months'", "adminExtensionUpload": "false", "authAnotherUserDisabled": "true",
-    "adminPanelIframeDisabled": "true", "exportDisabled": "true"}
+    "adminPanelIframeDisabled": "true", "exportDisabled": "true",
+    # CRM-ACC-001C: passwords, recovery and the second factor
+    "passwordStrengthLength": "14", "passwordStrengthLetterCount": "1", "passwordStrengthNumberCount": "1",
+    "passwordStrengthBothCases": "true", "passwordGenerateLength": "16", "passwordRecoveryDisabled": "true",
+    "passwordRecoveryForAdminDisabled": "true", "passwordRecoveryForInternalUsersDisabled": "true",
+    "auth2FA": "true", "auth2FAForced": "true", "auth2FAInPortal": "false", "auth2FAMethodList": "['Totp']",
+    "authenticationMethod": "'Espo'"}
 STORED_INTERNALLY = ("adminExtensionUpload", "authAnotherUserDisabled", "adminPanelIframeDisabled")
 
 
@@ -829,9 +838,18 @@ class TestApplyReleaseSettings(tb.ShellEnv):
                                 "adminExtensionUpload false --type=bool",
                                 "authAnotherUserDisabled true --type=bool",
                                 "adminPanelIframeDisabled true --type=bool",
-                                "exportDisabled true --type=bool"])
-        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 8)
-        self.assertEqual(len([c for c in calls if "config-internal" in c]), 8)
+                                "exportDisabled true --type=bool",
+                                "passwordStrengthLength 14 --type=int", "passwordStrengthLetterCount 1 --type=int",
+                                "passwordStrengthNumberCount 1 --type=int",
+                                "passwordStrengthBothCases true --type=bool", "passwordGenerateLength 16 --type=int",
+                                "passwordRecoveryDisabled true --type=bool",
+                                "passwordRecoveryForAdminDisabled true --type=bool",
+                                "passwordRecoveryForInternalUsersDisabled true --type=bool",
+                                "auth2FA true --type=bool", "auth2FAForced true --type=bool",
+                                "auth2FAInPortal false --type=bool", 'auth2FAMethodList ["Totp"] --type=json',
+                                "authenticationMethod Espo --type=string"])
+        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 21)
+        self.assertEqual(len([c for c in calls if "config-internal" in c]), 21)
 
     def test_a_wrong_read_back_fails_the_deploy(self):
         for name, wrong in (("cleanupDeletedRecords", "true"), ("cleanupDeletedRecords", "'false'"),

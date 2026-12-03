@@ -506,6 +506,83 @@
           "declarations": {}
         }
       ]
+    },
+    "J8": {
+      "title": "passwords and second factor",
+      "steps": [
+        {
+          "id": "generate-for-new-user",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "create-user-generated",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "first-sign-in-change",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "reset-ends-sessions",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "second-factor",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
     }
   }
 }

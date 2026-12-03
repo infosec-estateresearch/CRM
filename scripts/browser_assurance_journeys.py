@@ -15,8 +15,17 @@ Selectors confirmed at runtime by operator gate 2 are noted in docs/BUILD.md."""
 
 import re
 import time
+import urllib.error
+import urllib.request
+
+import account_setup
+import browser_assurance_core as core
+import crm_api
+import totp
 
 STEP_MS = 20000
+LOGIN_MS = 60000
+SECRET_TEXT = re.compile(r"\b[A-Z2-7]{16,}\b")  # an authenticator secret as the security dialog shows it
 REFUSAL = "#notification.alert-danger, .field.has-error, .modal .alert-danger"
 DENIED = "You don't have access to this area"
 
@@ -39,6 +48,14 @@ class Ctx:
         self.page, self.base, self.tag, self.kind, self.user, self.admin = page, base, tag, kind, user, admin
         self.fx = {}  # fixtures and records of this account kind
         self.tracker = Tracker(page)
+        self.password = self.secret = self.shot_dir = self.step = None  # set by the runner; never written out
+
+    def shot(self, page, label):
+        """A screenshot of a screen that holds no secret (the runner names the folder and the step)."""
+        if self.shot_dir and self.step:
+            import os
+            os.makedirs(self.shot_dir, exist_ok=True)
+            page.screenshot(path=os.path.join(self.shot_dir, f"{self.step}-{label}.png"))
 
 
 def settle(c):
@@ -877,11 +894,7 @@ def other_host_name(c):
         foreign = []
         page.on("request", lambda r: foreign.append(r.url.split("/")[2]) if r.url.startswith("http")
                 and r.url.split("/")[2] != host else None)
-        page.goto(alt + "/#", wait_until="load")
-        page.fill("#field-userName", c.user)
-        page.fill("#field-password", c.password)
-        page.press("#field-password", "Enter")
-        page.wait_for_selector("#field-userName", state="detached", timeout=STEP_MS)
+        login(page, alt, c.user, c.password, STEP_MS)
         page.goto(alt + "/#Admin/users", wait_until="load")
         wait_user_list(page)
         page.reload(wait_until="load")
@@ -907,6 +920,271 @@ def admin_page_has_no_frame(c):
     return "performed", "User", None, None
 
 
+# --- J8 passwords and the second factor (CRM-ACC-001C) -----------------------------------
+# Every human account holds a password of at least 14 characters and an authenticator. A new account, and an account
+# whose password an administrator reset, may only set itself up until it has enrolled an authenticator and chosen its
+# own password. Fixtures (accounts to sign in as) are made by API as administrator, like any other step's starting
+# data; what is judged is what the signed-in screens do. No password, secret or code is written to the evidence: the
+# runner checks every evidence file for each one it noted, and the steps end on screens that show none.
+
+def login(page, base, user, password, timeout=LOGIN_MS):
+    """Sign in through the login form: the password, then for an account with an authenticator the code of the
+    second step."""
+    page.goto("about:blank")  # the same address would only change the route inside a page that is signed out
+    page.goto(base + "/#", wait_until="load")
+    page.fill("#field-userName", user)
+    page.fill("#field-password", str(password))
+    page.press("#field-password", "Enter")
+    secret = getattr(password, "totp_secret", None)
+    if secret:
+        page.wait_for_selector("#field-code", timeout=timeout)
+        page.fill("#field-code", totp.code(secret))
+        page.press("#field-code", "Enter")
+        page.wait_for_selector("#login", state="detached", timeout=timeout)
+    else:
+        page.wait_for_selector("#field-userName", state="detached", timeout=timeout)
+
+
+def human_fixture(c, label, onboard=False):
+    """An account of this run's kind (an administrator, or a regular user with the ER User role) that holds a
+    temporary password; with onboard it has also set itself up (authenticator and own password)."""
+    uname = f"br-{label}-{slug(c)}-{c.tag}"
+    temporary = account_setup.strong_password(16)
+    data = {"userName": uname, "lastName": "Journey", "isActive": True, "password": temporary,
+            "passwordConfirm": temporary, "type": "admin" if c.kind == "administrator" else "regular"}
+    if c.kind != "administrator":
+        role = c.admin.call("GET", "Role", params={"where[0][type]": "equals", "where[0][attribute]": "name",
+                                                   "where[0][value]": "ER User"})["list"]
+        data["rolesIds"] = [role[0]["id"]]
+    rid = make_record(c, "User", data)
+    core.note_secret(temporary)
+    acct = {"name": uname, "id": rid, "temporary": temporary}
+    if onboard:
+        own, secret = account_setup.onboard(c.base, uname, temporary)
+        core.note_secret(own, secret)
+        acct.update(password=own, secret=secret)
+    return acct
+
+
+def credentials(acct):
+    return crm_api.ToolSecret(acct["password"], acct["secret"])
+
+
+def fresh_page(c):
+    """A new browser context and page (no session of this step's account), with the step's time limit."""
+    context = c.page.context.browser.new_context()
+    page = context.new_page()
+    page.set_default_timeout(STEP_MS)
+    return context, page
+
+
+def ajax_status(page, method, path):
+    """The status of one request from the signed-in screen, through the platform's own request object."""
+    return page.evaluate(
+        """async ([m, p]) => { try { await Espo.Ajax.request(p, m); return 200; } catch (e) { return e.status || -1; } }""",
+        [method, path])
+
+
+def generated_in_form(c):
+    """Press Generate on the open user form; the form then holds one password in both fields. Returns it (kept in
+    memory only), after checking its length and character classes against the policy."""
+    c.page.locator('[data-action="generatePassword"]').first.click(timeout=STEP_MS)
+    deadline = time.time() + STEP_MS / 1000
+    first = second = ""
+    while time.time() < deadline:
+        first = c.page.locator('input[data-name="password"]').first.input_value()
+        second = c.page.locator('input[data-name="passwordConfirm"]').first.input_value()
+        if first:
+            break
+        c.page.wait_for_timeout(200)
+    core.note_secret(first)
+    if first != second:
+        raise RuntimeError("the generated password and its confirmation differ")
+    if len(first) < 16:
+        raise RuntimeError(f"the generated password is shorter than the release setting ({len(first)})")
+    if not (any(ch.islower() for ch in first) and any(ch.isupper() for ch in first)
+            and any(ch.isdigit() for ch in first)):
+        raise RuntimeError("the generated password does not meet the strength rules")
+    return first
+
+
+def enrol_in_dialog(page, temporary):
+    """The security dialog the first sign-in leads to: enable the authenticator, confirm with the temporary password,
+    read the secret the dialog shows and enter the code. Returns the secret."""
+    page.locator('[data-action="proceed"]').first.click(timeout=STEP_MS)
+    page.wait_for_selector('.modal-dialog input[data-name="auth2FA"]', timeout=STEP_MS)
+    page.click('.modal-dialog input[data-name="auth2FA"]')
+    page.locator('.modal-dialog button[data-name="apply"]').first.click()
+    page.wait_for_selector('.modal-dialog input[type="password"]', timeout=STEP_MS)
+    page.locator('.modal-dialog input[type="password"]').last.fill(temporary)
+    page.locator('.modal-dialog button[data-name="apply"]').last.click()
+    secret, deadline = None, time.time() + STEP_MS / 1000
+    while time.time() < deadline and secret is None:
+        found = SECRET_TEXT.search(page.locator(".modal-dialog").last.inner_text())
+        if found:
+            secret = found.group(0)
+        else:
+            page.wait_for_timeout(250)
+    if secret is None:
+        raise RuntimeError("the security dialog did not show an authenticator secret")
+    core.note_secret(secret)
+    page.fill('.modal-dialog input[data-name="code"]', totp.code(secret))
+    page.locator('.modal-dialog button[data-name="apply"]').last.click()
+    deadline = time.time() + STEP_MS / 1000
+    while page.locator(".modal-dialog").count() and time.time() < deadline:
+        page.wait_for_timeout(250)
+    if page.locator(".modal-dialog").count():
+        raise RuntimeError("the security dialog did not close after the code")
+    return secret
+
+
+def change_own_password(c, page, uid, current, new):
+    """Own profile, Change Password. The platform ends every session of the account at once, this one too, so the
+    screen returns to the login form."""
+    page.goto(f"{c.base}/#User/view/{uid}", wait_until="load")
+    page.wait_for_selector('[data-action="changePassword"]', state="attached", timeout=STEP_MS)
+    for toggle in page.query_selector_all(".detail-button-container .dropdown-toggle"):
+        try:
+            toggle.click(timeout=2000)
+        except Exception:
+            continue
+        page.wait_for_timeout(300)
+        if page.locator('[data-action="changePassword"]').first.is_visible():
+            break
+    page.locator('[data-action="changePassword"]').first.click(timeout=STEP_MS)
+    for field, value in (("currentPassword", current), ("password", new), ("passwordConfirm", new)):
+        page.fill(f'.modal-dialog input[data-name="{field}"]', value)
+    page.locator('.modal-dialog button[data-name="change"]').first.click()
+    try:
+        page.wait_for_selector("#field-userName", timeout=15000)
+    except Exception:  # the session is gone either way; the next load shows the login form
+        page.goto("about:blank")
+        page.goto(c.base + "/#", wait_until="load")
+        page.wait_for_selector("#field-userName", timeout=STEP_MS)
+
+
+def api_token(c, acct):
+    """A live session of the account, by API (password and code)."""
+    return crm_api.EspoClient(c.base, acct["name"], credentials(acct)).call("GET", "App/user")["token"]
+
+
+def token_status(c, acct, token):
+    import base64
+    request = urllib.request.Request(
+        c.base.rstrip("/") + "/api/v1/App/user",
+        headers={"Espo-Authorization": base64.b64encode(f"{acct['name']}:{token}".encode()).decode(),
+                 "Espo-Authorization-By-Token": "true"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def j8_generate_for_new_user(c):
+    if open_screen(c, "User/create", "button[data-action=save]") == "denied":
+        return "not offered", "User", None, None
+    generated_in_form(c)
+    c.page.goto("about:blank")  # nothing is saved, and no screen keeps the password
+    return "performed", "User", None, None
+
+
+def j8_create_user_generated(c):
+    if open_screen(c, "User/create", "button[data-action=save]") == "denied":
+        return "not offered", "User", None, None
+    uname = f"br-gen-{slug(c)}-{c.tag}"
+    c.page.fill('input[data-name="userName"]', uname)
+    c.page.fill('input[data-name="lastName"]', "Generated")
+    temporary = generated_in_form(c)
+    result, rid = save(c, "User")
+    if result != "performed":
+        return result, "User", None, None
+    c.fx["generated"] = {"name": uname, "id": rid, "temporary": temporary}
+    return "performed", "User", rid, {"userName": uname, "passwordChangeRequired": True}
+
+
+def j8_first_sign_in_change(c):
+    acct = c.fx.get("generated") or human_fixture(c, "forced")
+    context, page = fresh_page(c)
+    try:
+        login(page, c.base, acct["name"], acct["temporary"])  # the password alone: no code is asked yet
+        page.wait_for_selector('[data-action="proceed"]', timeout=STEP_MS)  # the set-up prompt
+        c.shot(page, "restricted")
+        for path in ("Account", "User", "Settings", f"Preferences/{acct['id']}"):
+            if ajax_status(page, "GET", path) != 403:
+                raise RuntimeError(f"a restricted account reached {path.split('/')[0]}")
+        secret = enrol_in_dialog(page, acct["temporary"])
+        if ajax_status(page, "GET", f"Preferences/{acct['id']}") != 403:
+            raise RuntimeError("the account was cleared by the authenticator alone")
+        own = account_setup.strong_password(16)
+        core.note_secret(own)
+        change_own_password(c, page, acct["id"], acct["temporary"], own)
+        c.shot(page, "signed-out-after-change")
+        acct.update(password=own, secret=secret)
+        login(page, c.base, acct["name"], credentials(acct))  # now the password and the code
+        page.wait_for_selector("#main", timeout=STEP_MS)
+        if ajax_status(page, "GET", f"Preferences/{acct['id']}") != 200:
+            raise RuntimeError("the set-up account is still restricted")
+        c.shot(page, "signed-in")
+    finally:
+        context.close()
+    return "performed", "User", acct["id"], {"passwordChangeRequired": False}
+
+
+def j8_reset_ends_sessions(c):
+    target = c.fx.get("generated") or human_fixture(c, "reset", onboard=True)
+    if open_screen(c, f"User/edit/{target['id']}", "button[data-action=save]") == "denied":
+        return "not offered", "User", None, None
+    token = api_token(c, target)  # a live session of the account, which the reset must end
+    if token_status(c, target, token) != 200:
+        raise RuntimeError("the session to be ended was not usable")
+    temporary = generated_in_form(c)
+    c.page.click("button[data-action=save]")
+    result, rid = outcome(c.page, "User", target["id"])
+    if result != "performed":
+        return result, "User", None, None
+    if token_status(c, target, token) != 401:
+        raise RuntimeError("an earlier session survived the reset")
+    old = crm_api.EspoClient(c.base, target["name"], credentials(target))
+    try:
+        old.call("GET", "App/user")
+        raise RuntimeError("the old password still signs in")
+    except crm_api.ApiError as err:
+        if err.status != 401:
+            raise
+    target["temporary"] = temporary
+    c.page.goto("about:blank")
+    return "performed", "User", target["id"], {"passwordChangeRequired": True}
+
+
+def j8_second_factor(c):
+    acct = human_fixture(c, "tfa", onboard=True)
+    context, page = fresh_page(c)
+    try:
+        page.goto(c.base + "/#", wait_until="load")
+        page.fill("#field-userName", acct["name"])
+        page.fill("#field-password", acct["password"])
+        page.press("#field-password", "Enter")
+        page.wait_for_selector("#field-code", timeout=STEP_MS)  # the password alone is not a sign-in
+        c.shot(page, "code-asked")
+        wrong = totp.code(acct["secret"], now=time.time() + 7200)
+        page.fill("#field-code", wrong)
+        page.press("#field-code", "Enter")
+        page.wait_for_timeout(1500)
+        if page.locator("#main").count() or not page.locator("#field-code").count():
+            raise RuntimeError("a wrong code signed in")
+        page.fill("#field-code", totp.code(acct["secret"]))
+        page.press("#field-code", "Enter")
+        page.wait_for_selector("#login", state="detached", timeout=STEP_MS)
+        page.wait_for_selector("#main", timeout=STEP_MS)
+        if ajax_status(page, "GET", f"Preferences/{acct['id']}") != 200:
+            raise RuntimeError("the account with its code is still restricted")
+        c.shot(page, "signed-in")
+    finally:
+        context.close()
+    return "performed", "User", acct["id"], {"passwordChangeRequired": False}
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -930,4 +1208,7 @@ JOURNEY_STEPS = {
     "J7": {"nav-entry": nav_entry, "users-route": users_route, "administer-users-request": users_api,
            "admin-page-no-frame": admin_page_has_no_frame,
            "other-host-name": other_host_name},
+    "J8": {"generate-for-new-user": j8_generate_for_new_user, "create-user-generated": j8_create_user_generated,
+           "first-sign-in-change": j8_first_sign_in_change, "reset-ends-sessions": j8_reset_ends_sessions,
+           "second-factor": j8_second_factor},
 }

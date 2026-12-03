@@ -9,8 +9,7 @@ Usage (operator stage; credentials only in the environment):
         [--legacy-shared <sfId>]...
     python3 scripts/provision_users.py dev --reset <sfId> --password-file /root/reset.csv
     python3 scripts/provision_users.py dev --report-never-logged-in
-    python3 scripts/provision_users.py beta --input users.json \
-        --common-password-file /root/uat-password [--password-file FILE] \
+    python3 scripts/provision_users.py beta --input users.json --password-file /root/new-passwords.csv \
         [--service-identity <sfId>]... [--legacy-shared <sfId>]...
 
 Input: a JSON list of {sfId, userName, firstName, lastName, emailAddress,
@@ -48,15 +47,9 @@ isActive, teams[], roles[]}. Team and role names must exist in config/access.
   becomes a service identity is deactivated and given a new random password
   that is never recorded. There is no flag to remove one: that is a manual
   root edit of the file.
-- --common-password-file FILE (CRM-009, target beta only, with --input): every
-  NEW ACTIVE user that is neither legacy shared nor a service identity gets the
-  one common UAT password in FILE instead of a generated one, and nothing is
-  written for it to --password-file (optional in this mode; when given it holds
-  only generated passwords, so none). FILE must be a regular file (opened with
-  O_NOFOLLOW), owned by root, mode 0600, holding one line: at least 16
-  characters from at least three of lower case, upper case, digits and other.
-  The password is never printed or logged. Re-runs never touch passwords, and
-  the admin and ER Import API users (not regular users) are never touched.
+- There is no shared or common password (CRM-ACC-001C removed the CRM-009 option): every new active user gets
+  its own generated temporary password, must change it and set up an authenticator at first sign-in, and the
+  platform refuses any password under 14 characters (docs/ACCESS.md, section 9).
 
 The first argument names the target environment and must be exactly "dev" or
 "beta" (exit 2 otherwise); the base URL is pinned to it
@@ -95,74 +88,6 @@ PASSWORD_CLASSES = (string.ascii_lowercase, string.ascii_uppercase, string.digit
                     PASSWORD_SYMBOLS)
 PASSWORD_ALPHABET = "".join(PASSWORD_CLASSES)
 CSV_HEADER = ("sfId", "userName", "temporaryPassword")
-
-# CRM-009: the common UAT password file.
-COMMON_PASSWORD_OWNER_UID = 0  # root; tests patch it to their own uid
-COMMON_PASSWORD_MIN_LENGTH = 16
-COMMON_PASSWORD_MIN_CLASSES = 3
-COMMON_PASSWORD_MAX_BYTES = 1024
-
-
-def read_common_password(path):
-    """The common UAT password from path. Raise ProvisionError (never quoting
-    the content) unless path is a regular file, not a symlink, owned by
-    COMMON_PASSWORD_OWNER_UID, mode 0600, holding exactly one line with a
-    password of at least 16 characters and three character classes."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
-    except OSError as err:
-        raise ProvisionError(f"--common-password-file cannot be opened without following a "
-                             f"symlink ({type(err).__name__})") from None
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ProvisionError("--common-password-file must be a regular file")
-        if st.st_uid != COMMON_PASSWORD_OWNER_UID:
-            raise ProvisionError("--common-password-file must be owned by root")
-        if stat.S_IMODE(st.st_mode) != 0o600:
-            raise ProvisionError("--common-password-file must have mode 0600")
-        raw = os.read(fd, COMMON_PASSWORD_MAX_BYTES + 1)
-    finally:
-        os.close(fd)
-    if len(raw) > COMMON_PASSWORD_MAX_BYTES:
-        raise ProvisionError("--common-password-file is too long")
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise ProvisionError("--common-password-file is not UTF-8 text") from None
-    if text.endswith("\n"):
-        text = text[:-1]
-    if any(c in text for c in "\r\n") or any(ord(c) < 32 or ord(c) == 127 for c in text):
-        raise ProvisionError("--common-password-file must hold exactly one line, with no "
-                             "control characters")
-    if len(text) < COMMON_PASSWORD_MIN_LENGTH:
-        raise ProvisionError(f"the common password must be at least "
-                             f"{COMMON_PASSWORD_MIN_LENGTH} characters")
-    classes = sum((any(c.islower() for c in text), any(c.isupper() for c in text),
-                   any(c.isdigit() for c in text), any(not c.isalnum() for c in text)))
-    if classes < COMMON_PASSWORD_MIN_CLASSES:
-        raise ProvisionError("the common password must use at least three of lower case, "
-                             "upper case, digits and other characters")
-    return text
-
-
-class NoPasswordFile:
-    """Stands in for --password-file when it is not given with
-    --common-password-file: any attempt to record a password fails."""
-
-    path = None
-    issued = 0
-
-    def open(self):
-        raise ProvisionError("a generated password would be issued, but no --password-file "
-                             "was given")
-
-    def record(self, *_):
-        self.open()
-
-    def close(self):
-        pass
-
 
 # CRM-009 r2: the sticky service identities, kept outside Git (sfIds must never
 # be in the repository) in <target runtime>/service_identities.json.
@@ -302,8 +227,13 @@ def generate_password(length=PASSWORD_LENGTH):
 
 
 def unusable_password():
-    """A random password that is generated, sent once and never recorded anywhere."""
-    return secrets.token_urlsafe(48)
+    """A random password that is generated, sent once and never recorded anywhere. It always meets the platform's
+    strength rules (14+ characters, a letter, a number, both cases), so that creating the account is never refused."""
+    while True:
+        candidate = secrets.token_urlsafe(48)
+        if any(c.islower() for c in candidate) and any(c.isupper() for c in candidate) \
+                and any(c.isdigit() for c in candidate):
+            return candidate
 
 
 class PasswordFile:
@@ -418,14 +348,12 @@ def _user_changes(current, desired):
     return changes
 
 
-def provision_users(client, users, config, passwords, legacy_shared=(), service_ids=(),
-                    common_password=None):
+def provision_users(client, users, config, passwords, legacy_shared=(), service_ids=()):
     names_used = sorted({n for u in users for n in u["teams"]})
     roles_used = sorted({n for u in users for n in u["roles"]})
     team_ids = access.name_ids(client, "Team", names_used)
     role_ids = access.name_ids(client, "Role", roles_used)
     counter = access.Counter()
-    common_users = 0
     for u in users:
         sf_id, user_name = u["sfId"], u["userName"]
         active = u["isActive"] and sf_id not in legacy_shared and sf_id not in service_ids
@@ -444,10 +372,7 @@ def provision_users(client, users, config, passwords, legacy_shared=(), service_
             if clash is not None:
                 raise ProvisionError(f"user {user_name} already exists without sfId {sf_id}; "
                                      "refusing to adopt it")
-            common = active and common_password is not None
-            if common:
-                password = common_password  # CRM-009: never recorded
-            elif active:
+            if active:
                 passwords.open()  # fail before the user exists if the file cannot be made
                 password = generate_password()
             else:
@@ -455,7 +380,7 @@ def provision_users(client, users, config, passwords, legacy_shared=(), service_
             data = dict(desired, userName=user_name, type="regular", sfId=sf_id,
                         sendAccessInfo=False, password=password, passwordConfirm=password)
             record = client.create("User", data)
-            if active and not common:
+            if active:
                 passwords.record(sf_id, user_name, password)
             password = data = None
             stored = record.get("sfId")
@@ -466,10 +391,7 @@ def provision_users(client, users, config, passwords, legacy_shared=(), service_
                     f"user {user_name} was created but EspoCRM did not store its sfId; "
                     "re-runs could not find it. See docs/ACCESS.md, section 5.")
             counter.add("user", "created")
-            if common:
-                common_users += 1
-                state = "active, common UAT password"
-            elif active:
+            if active:
                 state = "active, temporary password issued"
             elif sf_id in service_ids:
                 state = "service identity, inactive, no usable password"
@@ -503,8 +425,6 @@ def provision_users(client, users, config, passwords, legacy_shared=(), service_
             log(f"user {current.get('userName')}: unchanged")
     counts = counter.counts
     counts["passwordsIssued"] = passwords.issued
-    if common_password is not None:
-        counts["commonPasswordUsers"] = common_users
     return counts
 
 
@@ -561,8 +481,6 @@ def main(argv=None, transport=None, environ=None):
                         help="a legacy shared identity: always provisioned inactive")
     parser.add_argument("--service-identity", action="append", default=[], metavar="SFID",
                         help="a non-person login: always inactive, no usable password")
-    parser.add_argument("--common-password-file", metavar="FILE",
-                        help="beta only: the common UAT password for new active users")
     parser.add_argument("--config-dir", default=access.CONFIG_DIR, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     # CRM-007R: the base URL is pinned to the target (check_access.pinned_base_url).
@@ -577,14 +495,7 @@ def main(argv=None, transport=None, environ=None):
             for name in never_logged_in(client):
                 print(name)
             return 0
-        common_password = None
-        if args.common_password_file is not None:
-            if args.target != "beta":
-                raise ProvisionError("--common-password-file is allowed only for target beta")
-            if not args.input:
-                raise ProvisionError("--common-password-file is allowed only with --input")
-            common_password = read_common_password(args.common_password_file)
-        elif not args.password_file:
+        if not args.password_file:
             raise ProvisionError("--password-file is required with --input and --reset")
         if not all(SF_ID.match(i) for i in args.service_identity):
             raise ProvisionError("--service-identity needs an sfId (15 or 18 letters and digits)")
@@ -593,7 +504,7 @@ def main(argv=None, transport=None, environ=None):
             access.check_new_private_path(args.password_file)
         config = access.load_config(args.config_dir)
         sticky = load_legacy_shared(args.config_dir)
-        passwords = PasswordFile(args.password_file) if args.password_file else NoPasswordFile()
+        passwords = PasswordFile(args.password_file)
         if args.reset:
             if not SF_ID.match(args.reset):
                 raise ProvisionError("--reset needs an sfId (15 or 18 letters and digits)")
@@ -613,9 +524,7 @@ def main(argv=None, transport=None, environ=None):
             services = StickyServiceIdentities(args.target, environ, flagged)
             client = access.client_from_env(args.base_url, environ, transport)
             counts = provision_users(client, users, config, passwords,
-                                     sticky | set(args.legacy_shared), services.ids,
-                                     common_password)
-            common_password = None
+                                     sticky | set(args.legacy_shared), services.ids)
             services.commit()  # only after the run succeeded
     except crm_api.ConfigError as err:
         print(f"{prog}: {err}", file=sys.stderr)

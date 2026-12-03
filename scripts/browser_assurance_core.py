@@ -126,6 +126,32 @@ def judge(expected, observed, readback_ok, events, declarations=()):
     return ("failed" if reasons else "passed"), reasons
 
 
+# --- secrets that must never reach the evidence (CRM-ACC-001C) --------------------------
+
+SECRET_VALUES = set()
+MIN_SECRET = 8
+
+
+def note_secret(*values):
+    """Register a password or an authenticator secret the run holds, so that the evidence can be checked for it.
+    Anything shorter than MIN_SECRET is not a secret worth matching (it would match by chance)."""
+    for value in values:
+        if value is not None and len(str(value)) >= MIN_SECRET:
+            SECRET_VALUES.add(str(value))
+
+
+def leaks(out_dir):
+    """Evidence files (every file under out_dir) that contain a registered secret. Names only, never the value."""
+    needles = [s.encode("utf-8") for s in SECRET_VALUES]
+    found = []
+    for rel in evidence_files(out_dir):
+        with open(os.path.join(out_dir, rel), "rb") as fh:
+            data = fh.read()
+        if any(n in data for n in needles):
+            found.append(rel)
+    return sorted(found)
+
+
 # --- target proof --------------------------------------------------------------------
 
 def target_proof(observed_text, expected_sha256):

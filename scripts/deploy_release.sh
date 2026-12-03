@@ -210,7 +210,8 @@ check_setting_value() {
 }
 
 # known_setting_php <name>: the PHP that prints "true" when the platform in the image knows the
-# setting: it is in application/Espo/Resources/defaults/config.php, or the platform's cleanup code
+# setting: it is in application/Espo/Resources/defaults/config.php, or a field of the settings screen
+# (entityDefs/Settings.json: auth2FA is one), or the platform's cleanup code
 # (Classes/Jobs/Cleanup.php, Classes/Cleanup/Audit.php) reads it with a default of its own
 # (cleanupAuthLogPeriod is one: read there, absent from the defaults), or it is a setting the
 # platform lists in defaults/systemConfig.php (adminPanelIframeDisabled, authAnotherUserDisabled
@@ -222,9 +223,11 @@ known_setting_php() {
         "\$c = (string) @file_get_contents('application/Espo/Classes/Jobs/Cleanup.php') . " \
         "(string) @file_get_contents('application/Espo/Classes/Cleanup/Audit.php'); " \
         "\$s = (string) @file_get_contents('application/Espo/Resources/defaults/systemConfig.php'); " \
+        "\$j = (string) @file_get_contents('application/Espo/Resources/metadata/entityDefs/Settings.json'); " \
         "\$n = 'get(' . chr(39) . '$name' . chr(39); " \
         "\$q = chr(39) . '$name' . chr(39) . ',';" \
-        "echo var_export(array_key_exists('$name', \$d) || strpos(\$c, \$n) !== false || strpos(\$s, \$q) !== false, true);"
+        "\$f = chr(34) . '$name' . chr(34) . ': {';" \
+        "echo var_export(array_key_exists('$name', \$d) || strpos(\$c, \$n) !== false || strpos(\$s, \$q) !== false || strpos(\$j, \$f) !== false, true);"
 }
 
 # stored_setting_php <name>: the PHP that prints the setting (var_export) as the platform itself reads it
@@ -237,7 +240,7 @@ stored_setting_php() {
     local name=$1
     printf '%s' "\$m = []; foreach (['config', 'config-internal', 'config-override', 'config-internal-override', 'state'] as \$f) { " \
         "\$p = 'data/' . \$f . '.php'; if (is_file(\$p)) { \$m = array_merge(\$m, include \$p); } } " \
-        "echo var_export(\$m['$name'] ?? null, true);"
+        "\$v = \$m['$name'] ?? null; echo is_array(\$v) ? json_encode(\$v) : var_export(\$v, true);"
 }
 
 apply_release_settings() {

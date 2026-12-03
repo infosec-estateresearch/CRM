@@ -7,6 +7,13 @@
 #       a new strong secret in the file (mode 0600, outside the repository, never overwritten), and sets the
 #       account's password from it through standard input (set-password). The secret is never in an argument,
 #       the environment or the output. Run it once; run it again with a new file to rotate the secret.
+#   scripts/tooling_account.sh dev|beta enrol --secret-file <the private file bootstrap made>
+#       CRM-ACC-001C: every human account, this one too, has an authenticator application as its second factor.
+#       Until it is enrolled the administrator tooling account may only change its password or enrol. This signs in
+#       with the password in the file (needs CRM_BASE_URL and a source address the account may sign in from, see
+#       "sources"), enrols the authenticator through the application's own routes and rewrites the file, in place
+#       and atomically, to hold the password and the authenticator secret on two lines. Nothing secret is printed.
+#       Run it after bootstrap and after sources; run it again after admin_recovery.sh recovered the account.
 #   scripts/tooling_account.sh dev|beta sources <address or CIDR>...
 #       Sets the addresses, besides the loopback address, that the tooling accounts may sign in from: the
 #       host's own address as the application sees it (toolingAccountSources). With none, the setting is cleared.
@@ -24,7 +31,7 @@ ACCOUNT=er-tooling
 require_target "${1:-}"
 shift
 cmd=${1:-}
-[ -n "$cmd" ] || die "usage: tooling_account.sh dev|beta bootstrap|sources|show ..."
+[ -n "$cmd" ] || die "usage: tooling_account.sh dev|beta bootstrap|enrol|sources|show ..."
 shift
 require_env_file
 require_runtime_paths
@@ -65,6 +72,15 @@ bootstrap)
         die "the password of $ACCOUNT could not be set; the new secret file $file is not in use"
     fi
     echo "account $ACCOUNT: password set from $file (mode 0600); keep it outside Git and off shared storage"
+    echo "next: set the sources, then: scripts/tooling_account.sh $CRM_TARGET enrol --secret-file $file"
+    ;;
+enrol)
+    [ "${1:-}" = --secret-file ] && [ $# -eq 2 ] || die "usage: tooling_account.sh $CRM_TARGET enrol --secret-file <the private file bootstrap made>"
+    file=$2
+    [ -n "${CRM_BASE_URL:-}" ] || die "refusing to run: CRM_BASE_URL must name the application (the tooling account signs in over the network)"
+    # The same checks as every other use of the file (regular, owner-only, outside the repository) are made by the
+    # tooling's own reader; the account name is fixed, never typed.
+    CRM_TOOL_USERNAME=$ACCOUNT CRM_TOOL_SECRET_FILE=$file python3 -B "$CRM_REPO_DIR/scripts/account_setup.py" enrol-tooling
     ;;
 sources)
     json='[' sep=
@@ -84,6 +100,6 @@ show)
         "$CRM_REPO_DIR/custom/Espo/Custom/Resources/metadata/app/toolingAccounts.json"
     ;;
 *)
-    die "unknown command: $cmd (bootstrap, sources or show)"
+    die "unknown command: $cmd (bootstrap, enrol, sources or show)"
     ;;
 esac

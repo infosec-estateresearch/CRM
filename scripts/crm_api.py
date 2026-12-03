@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import totp
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # The one list of the named non-human accounts: the application's own metadata, so that the host-only sign-in
 # rule (ToolingAccountSources) and the tooling read the same names.
@@ -26,6 +28,8 @@ ENV_USERNAME = "CRM_TOOL_USERNAME"
 ENV_SECRET_FILE = "CRM_TOOL_SECRET_FILE"
 # Accepted forms of a secret file: the secret alone on one line, or the key file the access provisioning writes.
 KEY_LINE_NAMES = ("CRM_IMPORT_API_KEY", "CRM_TOOL_SECRET")
+# The authenticator secret of an administrator tooling account, on its own line of the same private file.
+TOTP_LINE_NAME = "CRM_TOOL_TOTP_SECRET"
 
 PAGE_SIZE = 200  # EspoCRM's default recordListMaxSizeLimit
 
@@ -93,21 +97,40 @@ def secret_file_problem(path, repo=None):
     return None
 
 
+class ToolSecret(str):
+    """A tooling secret: the text is the account's password or API key. For an administrator tooling account that
+    has an authenticator enrolled it also carries the authenticator's secret (attribute totp_secret), so that
+    EspoClient can send the code the platform asks for at every sign-in. Never print or log either."""
+
+    totp_secret = None
+
+    def __new__(cls, value, totp_secret=None):
+        obj = super().__new__(cls, value)
+        obj.totp_secret = totp_secret
+        return obj
+
+
 def read_secret(path):
-    """The secret held in a private file (see secret_file_problem), never anything else."""
+    """The secret held in a private file (see secret_file_problem), never anything else. A file made by the
+    tooling account bootstrap holds the password and the authenticator secret, one per line."""
     problem = secret_file_problem(path)
     if problem:
         raise ConfigError(problem)
     with open(path, encoding="utf-8") as fh:
         lines = [line.rstrip("\n") for line in fh.read().splitlines() if line.strip()]
+    totp_secret = None
     if len(lines) == 1 and "=" not in lines[0]:
         secret = lines[0]
     else:
         values = [line.split("=", 1)[1] for line in lines if line.split("=", 1)[0] in KEY_LINE_NAMES and "=" in line]
         secret = values[0] if len(values) == 1 else ""
+        totp_values = [line.split("=", 1)[1] for line in lines if line.startswith(TOTP_LINE_NAME + "=")]
+        if len(totp_values) > 1:
+            raise ConfigError("the secret file holds more than one authenticator secret")
+        totp_secret = totp_values[0] if totp_values else None
     if not secret:
         raise ConfigError("the secret file holds no secret in an accepted form")
-    return secret
+    return ToolSecret(secret, totp_secret)
 
 
 def credentials_from_env(environ=None, accounts_path=None):
@@ -145,9 +168,10 @@ def is_api_account(username):
 
 
 class EspoClient:
-    def __init__(self, base_url, username, password, transport=None):
+    def __init__(self, base_url, username, password, transport=None, totp_secret=None):
         self.base_url = validate_base_url(base_url)
         self._headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        self._totp_secret = totp_secret or getattr(password, "totp_secret", None)
         if is_api_account(username):
             self._headers["X-Api-Key"] = password  # an API account signs in with its key, not a password
         else:
@@ -160,6 +184,9 @@ class EspoClient:
         if params:
             url += "?" + urllib.parse.urlencode(params)
         headers = dict(self._headers)
+        if self._totp_secret:
+            # The platform asks for the code at every password sign-in of an account with an authenticator.
+            headers["Espo-Authorization-Code"] = totp.code(self._totp_secret)
         if extra_headers:
             headers.update(extra_headers)
         body = None if data is None else json.dumps(data).encode("utf-8")
