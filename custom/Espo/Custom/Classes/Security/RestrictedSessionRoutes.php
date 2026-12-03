@@ -23,6 +23,10 @@ class RestrictedSessionRoutes
         'GET /Metadata',
         'GET /I18n',
         'POST /App/destroyAuthToken',
+        // The definitions the own profile screen draws itself with (no data).
+        'GET /User/layout/detail',
+        'GET /User/layout/sidePanelsDetail',
+        'GET /User/layout/bottomPanelsDetail',
     ];
 
     private const SECURITY = [
