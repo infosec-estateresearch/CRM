@@ -148,7 +148,9 @@ class TestMassUpdateWiring(unittest.TestCase):
 
     def test_the_request_route_is_the_refusing_route_and_comes_from_custom(self):
         routes = load(RES, "routes.json")
-        self.assertEqual(routes, [{"route": "/MassAction", "method": "post", "actionClassName": ROUTE_CLASS}])
+        # The other custom routes are the password routes CRM-ACC-001C switches off (test_passwords_2fa.py).
+        self.assertEqual([r for r in routes if r["route"] == "/MassAction"],
+                         [{"route": "/MassAction", "method": "post", "actionClassName": ROUTE_CLASS}])
 
     def test_the_route_refuses_before_it_hands_to_the_platform(self):
         src = read(CUSTOM, "Classes", "Identity", "Api", "PostMassAction.php")

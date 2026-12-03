@@ -393,7 +393,14 @@ class TestPlatformReference(unittest.TestCase):
             names = [s["name"] for s in json.load(fh)["settings"]]
         self.assertEqual(names, ["cleanupDeletedRecords", "cleanupAudit", "cleanupActionHistoryPeriod",
                                  "cleanupAuthLogPeriod", "adminExtensionUpload", "authAnotherUserDisabled",
-                                 "adminPanelIframeDisabled", "exportDisabled"])
+                                 "adminPanelIframeDisabled", "exportDisabled",
+                                 # CRM-ACC-001C
+                                 "passwordStrengthLength", "passwordStrengthLetterCount",
+                                 "passwordStrengthNumberCount", "passwordStrengthBothCases",
+                                 "passwordGenerateLength", "passwordRecoveryDisabled",
+                                 "passwordRecoveryForAdminDisabled", "passwordRecoveryForInternalUsersDisabled",
+                                 "auth2FA", "auth2FAForced", "auth2FAInPortal", "auth2FAMethodList",
+                                 "authenticationMethod"])
         for name in names:
             with self.subTest(setting=name):
                 self.assertEqual(self.known(name), "true")

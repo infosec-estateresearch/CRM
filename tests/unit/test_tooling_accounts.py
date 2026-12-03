@@ -153,8 +153,10 @@ class TestTheList(unittest.TestCase):
 
     def test_the_hook_is_registered_on_the_login_path_and_appends_to_the_platform_list(self):
         meta = json.loads(read("custom", "Espo", "Custom", "Resources", "metadata", "app", "authentication.json"))
+        # CRM-ACC-001C appends the account gate after it: the host rule first, then what the account may do.
         self.assertEqual(meta, {"onLoginHookClassNameList": [
-            "__APPEND__", "Espo\\Custom\\Classes\\Authentication\\ToolingAccountSources"]})
+            "__APPEND__", "Espo\\Custom\\Classes\\Authentication\\ToolingAccountSources",
+            "Espo\\Custom\\Classes\\Authentication\\AccountGate"]})
 
     def test_the_hook_has_no_exemption(self):
         text = read("custom", "Espo", "Custom", "Classes", "Authentication", "ToolingAccountSources.php")
