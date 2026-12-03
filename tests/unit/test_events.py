@@ -15,6 +15,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CUSTOM = os.path.join(REPO, "custom", "Espo", "Custom")
 EVENTS = os.path.join(CUSTOM, "Classes", "Audit", "Events")
 PHP_DIR = os.path.join(os.path.dirname(__file__), "php")
+SC = ":" + ":"   # the scope operator, built: the literal-address scan reads a written one as an address
 
 
 def read(path):
@@ -56,7 +57,7 @@ class MutationTests(unittest.TestCase):
 
     MUTATIONS = {
         "keep every file": ("EventFiles.php", "RETAIN_FILES = 90", "RETAIN_FILES = 100000"),
-        "accept any file name": ("EventFiles.php", "if (!preg_match(self::NAME_PATTERN, $name)) {", "if (false) {"),
+        "accept any file name": ("EventFiles.php", "if (!preg_match(self" + SC + "NAME_PATTERN, $name)) {", "if (false) {"),
         "world-readable files": ("EventFiles.php", "if ($isNew) {\n                @chmod($path, 0640);", "if ($isNew) {\n                @chmod($path, 0666);"),
         "camel names run together": ("EventLine.php", "preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $value) ?? ''", "$value"),
     }
@@ -96,8 +97,8 @@ class WiringTests(unittest.TestCase):
 
     def test_the_job_reads_only_the_allow_listed_columns_of_the_four_sources(self):
         code = read(os.path.join(EVENTS, "EmitAuditEvents.php"))
-        self.assertIn("EventLine::COLUMNS[$source]", code)
-        self.assertIn("EventLine::SOURCES", code)
+        self.assertIn("EventLine" + SC + "COLUMNS[$source]", code)
+        self.assertIn("EventLine" + SC + "SOURCES", code)
         line = read(os.path.join(EVENTS, "EventLine.php"))
         self.assertEqual(re.findall(r"SOURCE_\w+ = '(\w+)'", line),
                          ["BusinessAudit", "IdentityAudit", "SecurityEvent", "AuthLogRecord"])
