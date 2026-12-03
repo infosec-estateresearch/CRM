@@ -6,7 +6,8 @@ namespace Espo\Custom\Classes\Security;
  * CRM-ACC-001C (items 5 and 8): the only requests a restricted human account may make. Everything else is refused,
  * by default. Method and path are compared exactly (the path is the resource path of the request, without the query).
  *
- *  - read the sign-in data, the interface definitions and the labels the screen needs to draw itself;
+ *  - read the sign-in data, the interface definitions and the labels the screen needs to draw itself, and the
+ *    root request with which the screen finishes signing in (it only sets the sign-in cookie);
  *  - sign out;
  *  - change the own password, and read and set the own second factor (the own account only).
  *
@@ -16,6 +17,7 @@ namespace Espo\Custom\Classes\Security;
 class RestrictedSessionRoutes
 {
     private const SCREEN = [
+        'GET /',
         'GET /App/user',
         'GET /Metadata',
         'GET /I18n',
