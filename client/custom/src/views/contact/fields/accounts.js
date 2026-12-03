@@ -20,6 +20,13 @@ define('custom:views/contact/fields/accounts', ['modules/crm/views/contact/field
                 return;
             }
 
+            // The platform clears the search box when it loses focus (which pressing + does), so what was typed is
+            // kept here: it becomes the name of a firm created from the + button.
+            this.typed = '';
+            this.$element.on('input.firmTyped', function () {
+                this.typed = String(this.$element.val() || '').trim();
+            }.bind(this));
+
             try {
                 this.$element.autocomplete('setOptions', {formatResult: this.formatFirm.bind(this)});
             } catch (e) {
@@ -46,7 +53,7 @@ define('custom:views/contact/fields/accounts', ['modules/crm/views/contact/field
         // The text typed in the search box becomes the name of the firm to create.
         getCreateAttributes: function () {
             var attributes = Dep.prototype.getCreateAttributes.call(this) || {};
-            var typed = this.$element ? String(this.$element.val() || '').trim() : '';
+            var typed = this.typed || '';
 
             if (typed) {
                 attributes = Object.assign({}, attributes, {name: typed});
@@ -57,6 +64,8 @@ define('custom:views/contact/fields/accounts', ['modules/crm/views/contact/field
 
         select: function (models) {
             Dep.prototype.select.call(this, models);
+
+            this.typed = '';
 
             if (this.$element) {
                 this.$element.val('');
