@@ -9,7 +9,8 @@ namespace Espo\Custom\Classes\Security;
  *  - read the sign-in data, the interface definitions and the labels the screen needs to draw itself, and the
  *    root request with which the screen finishes signing in (it only sets the sign-in cookie);
  *  - sign out;
- *  - change the own password, and read and set the own second factor (the own account only).
+ *  - change the own password, read the own record (the profile screen holds the Change Password action), and read
+ *    and set the own second factor (the own account only).
  *
  * While the second-factor settings do not hold, the three security routes are not allowed either: nothing can be
  * enrolled then, and the account can only look at the screen and sign out.
@@ -61,6 +62,14 @@ class RestrictedSessionRoutes
         if (
             in_array(strtoupper($method), ['GET', 'PUT'], true) &&
             preg_match('#^/UserSecurity/([A-Za-z0-9]{1,64})$#', $path, $matches) === 1
+        ) {
+            return hash_equals($userId, $matches[1]);
+        }
+
+        // The own profile screen, where the password is changed: read the own record, nothing else.
+        if (
+            strtoupper($method) === 'GET' &&
+            preg_match('#^/User/([A-Za-z0-9]{1,64})$#', $path, $matches) === 1
         ) {
             return hash_equals($userId, $matches[1]);
         }
