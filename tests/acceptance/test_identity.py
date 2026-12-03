@@ -43,6 +43,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import account_setup  # noqa: E402
 import crm_api  # noqa: E402
 import identity_matrix as matrix  # noqa: E402
 import identity_report  # noqa: E402
@@ -155,7 +156,9 @@ def setUpModule():
     passwords = provision()
     CLIENTS["admin"] = ADMIN
     for kind, name in USER_OF_KIND.items():
-        CLIENTS[kind] = crm_api.EspoClient(base, name, passwords[name])
+        # A new or reset account holds a temporary password: enrol its authenticator and choose its own password.
+        own, secret = account_setup.onboard(base, name, passwords[name])
+        CLIENTS[kind] = crm_api.EspoClient(base, name, own, totp_secret=secret)
         rows = ADMIN.list_all("User", crm_api.where_params([("equals", "userName", name)]))
         USER_IDS[kind] = rows[0]["id"]
     CLIENTS["import"] = ApiKeyClient(base, read_key(os.environ[ENV_IMPORT_KEY_FILE]))

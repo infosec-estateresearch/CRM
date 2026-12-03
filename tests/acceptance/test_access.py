@@ -34,6 +34,7 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 
+import account_setup  # noqa: E402
 import crm_api  # noqa: E402
 import provision_access  # noqa: E402
 import provision_users  # noqa: E402
@@ -61,6 +62,7 @@ SF_IDS = {u["userName"]: u["sfId"] for u in USERS}
 ADMIN = None
 OUT = None
 PASSWORDS = {}
+SECRETS = {}  # each signed-in account's authenticator secret (CRM-ACC-001C: every human account has one)
 
 
 class CountingTransport(crm_api.UrllibTransport):
@@ -115,7 +117,14 @@ def reset(user_name):
         "dev", "--reset", SF_IDS[user_name], "--password-file", csv_path])
     if code != 0:
         raise AssertionError(f"--reset {user_name} failed: {err}")
-    PASSWORDS[user_name] = read_passwords(csv_path)[user_name]
+    onboard(user_name, read_passwords(csv_path)[user_name])
+
+
+def onboard(user_name, temporary):
+    """A new or reset account holds a temporary password: enrol its authenticator and choose its own password,
+    as its owner must (CRM-ACC-001C). From then on it signs in with the password and a code."""
+    PASSWORDS[user_name], SECRETS[user_name] = account_setup.onboard(
+        os.environ[crm_api.ENV_BASE_URL], user_name, temporary)
 
 
 def setUpModule():
@@ -136,7 +145,9 @@ def setUpModule():
     code, err, csv_path = provision_users_run(USERS)
     if code != 0:
         raise AssertionError(f"provision_users failed: {err}")
-    PASSWORDS.update(read_passwords(csv_path))
+    for name, temporary in read_passwords(csv_path).items():
+        if next(u for u in USERS if u["userName"] == name)["isActive"]:
+            onboard(name, temporary)
     for name in (STAFF, LEAVER):  # users kept from an earlier acceptance run
         if name not in PASSWORDS:
             reset(name)
@@ -144,7 +155,8 @@ def setUpModule():
 
 def client_for(user_name, password=None):
     return crm_api.EspoClient(os.environ[crm_api.ENV_BASE_URL], user_name,
-                              PASSWORDS[user_name] if password is None else password)
+                              PASSWORDS[user_name] if password is None else password,
+                              totp_secret=SECRETS.get(user_name))
 
 
 def sign_in_status(user_name, password=None):

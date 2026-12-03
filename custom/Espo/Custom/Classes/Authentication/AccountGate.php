@@ -7,6 +7,7 @@ use Espo\Core\Authentication\AuthenticationData;
 use Espo\Core\Authentication\Hook\OnLogin;
 use Espo\Core\Authentication\Result;
 use Espo\Core\Exceptions\Forbidden;
+use Espo\Core\Exceptions\ServiceUnavailable;
 use Espo\Custom\Classes\Security\AccountState;
 use Espo\Custom\Classes\Security\RestrictedSessionRoutes;
 use Throwable;
@@ -58,8 +59,13 @@ class AccountGate implements OnLogin
         );
 
         if (!$permitted) {
-            throw new Forbidden(
-                'This account must change its temporary password and set up its second factor first.'
+            // Answered 403 as the platform's own refusals are. It is deliberately not a Forbidden: the platform
+            // counts every Forbidden raised by a login hook as a failed sign-in of the caller's address, and a
+            // restricted account's screen makes several refused requests at once, which would lock the address
+            // (every account behind it) out for a minute. This request was signed in correctly; it is only refused.
+            throw new ServiceUnavailable(
+                'This account must change its temporary password and set up its second factor first.',
+                403
             );
         }
     }
