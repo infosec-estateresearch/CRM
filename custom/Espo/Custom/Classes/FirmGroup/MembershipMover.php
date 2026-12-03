@@ -55,6 +55,8 @@ class MembershipMover
                     return false;
                 }
 
+                $this->guard->requireGroupManager();
+
                 if ($target !== null) {
                     $this->guard->activeGroup($target, true);
                 }

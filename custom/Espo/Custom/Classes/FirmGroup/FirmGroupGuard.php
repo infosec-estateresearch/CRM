@@ -2,6 +2,7 @@
 
 namespace Espo\Custom\Classes\FirmGroup;
 
+use Espo\Core\Acl;
 use Espo\Core\Exceptions\BadRequest;
 use Espo\Core\Exceptions\Forbidden;
 use Espo\Custom\Classes\Identity\IdentityPolicy;
@@ -26,8 +27,19 @@ class FirmGroupGuard
 
     public const ENTITY = 'FirmGroup';
 
-    public function __construct(private EntityManager $entityManager)
+    public function __construct(private EntityManager $entityManager, private Acl $acl)
     {}
+
+    /**
+     * Choosing a group is group management: it needs edit access to groups, which ER User has and ER Import (the
+     * legacy loader) and ER Reader do not, so nothing is grouped automatically from legacy data.
+     */
+    public function requireGroupManager(): void
+    {
+        if (!$this->acl->checkScope(self::ENTITY, 'edit')) {
+            throw new Forbidden('Choosing a firm\'s group needs permission to manage groups.');
+        }
+    }
 
     public function checkFirmSave(Entity $firm, SaveOptions $options): void
     {
@@ -35,7 +47,9 @@ class FirmGroupGuard
             $target = $firm->get('firmGroupId');
 
             if (!IdentityPolicy::isEmpty($target)) {
-                $this->activeGroup((string) $target);
+                $this->requireGroupManager();
+                // Locked until the firm is saved, so the group cannot be retired in between.
+                $this->activeGroup((string) $target, true);
             }
 
             return;
@@ -52,10 +66,11 @@ class FirmGroupGuard
             );
         }
 
+        $this->requireGroupManager();
         $target = $firm->get('firmGroupId');
 
         if (!IdentityPolicy::isEmpty($target)) {
-            $this->activeGroup((string) $target);
+            $this->activeGroup((string) $target, true);
         }
     }
 
@@ -82,9 +97,14 @@ class FirmGroupGuard
         return $group;
     }
 
-    public function memberCount(string $groupId): int
+    /**
+     * Whether the group has a member, read with a lock so it sees every move already committed and holds off any
+     * move still to come (a move locks the same group row first, so the two are taken one after the other).
+     */
+    public function hasMembers(string $groupId): bool
     {
-        return $this->entityManager->getRDBRepository('Account')->where(['firmGroupId' => $groupId])->count();
+        return $this->entityManager->getRDBRepository('Account')->forUpdate()
+            ->select(['id'])->where(['firmGroupId' => $groupId])->limit(0, 1)->findOne() !== null;
     }
 
     public function checkGroupSave(Entity $group): void
@@ -138,14 +158,24 @@ class FirmGroupGuard
             }
         }
 
-        if ($problem === null && $status !== IdentityPolicy::STATUS_ACTIVE &&
-            $this->memberCount((string) $group->getId()) > 0) {
-            $problem = 'A group with member firms cannot be retired or superseded. Move its firms out first.';
+        if ($problem === null && $status !== IdentityPolicy::STATUS_ACTIVE) {
+            // Take the group's row lock before counting, as a move does before it adds a member.
+            $this->activeGroupRow((string) $group->getId());
+
+            if ($this->hasMembers((string) $group->getId())) {
+                $problem = 'A group with member firms cannot be retired or superseded. Move its firms out first.';
+            }
         }
 
         if ($problem !== null) {
             throw new BadRequest($problem);
         }
+    }
+
+    /** Locks the group's row (whatever its status): serialises retirement against moves into the group. */
+    private function activeGroupRow(string $id): void
+    {
+        $this->entityManager->getRDBRepository(self::ENTITY)->forUpdate()->where(['id' => $id])->findOne();
     }
 
     public function relationRefusal(): Forbidden
