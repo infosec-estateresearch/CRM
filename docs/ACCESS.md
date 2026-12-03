@@ -127,22 +127,104 @@ The input is a JSON list of `{sfId, userName, firstName, lastName, emailAddress,
   - **Not in backups.** `backup.sh` does not include `service_identities.json`. Root must keep a copy of it and, on a rebuilt runtime, put it back at `<target runtime>/service_identities.json` (owned by root, mode `0600`) **before any `provision_users.py` run**; otherwise the next run provisions those users from the input like anyone else ([BETA.md](BETA.md), Backup and restore).
   - **Dev runs need the dev runtime.** Every dev `--input` and `--reset` run now reads the dev runtime's store (`$CRM_RUNTIME_DIR/service_identities.json`, the runtime found as for the pinned base URL) and fails closed, before any API call, when the runtime cannot be determined or is not a real directory, or the file is a symlink, not root-owned, not `0600` or not valid. A missing file is fine (no service identities yet). `--report-never-logged-in` does not read it.
   - **There is no flag to remove one.** Removing a service identity is a manual edit of that file by root (keep it root-owned, `0600`, valid JSON); the user then follows the input file again on the next run, and needs `--reset` for a password if it becomes active.
-- **`--common-password-file FILE`** (CRM-009, **target `beta` only**, with `--input`): every **new active** user that is neither legacy shared nor a service identity gets the one common UAT password in FILE instead of a generated one. Nothing is written for those users to `--password-file`, which is optional in this mode and, when given, records only generated passwords. FILE must be a regular file (opened with `O_NOFOLLOW`, so a symlink is refused), owned by root, mode `0600`, holding exactly one line: at least 16 characters from at least three of lower case, upper case, digits and other characters. The password never appears in argv, output, logs or the CSV; `sendAccessInfo` stays false. Re-runs never touch passwords, and the admin and `ER Import` API users are never affected (only regular users are provisioned). Example:
-
-  ```sh
-  python3 scripts/provision_users.py beta --input users.json \
-      --common-password-file /root/crm-beta-uat-password \
-      --service-identity <sfId> --legacy-shared <sfId>
-  ```
+- **No common password** (CRM-ACC-001C). The CRM-009 `--common-password-file` option is removed, with its code and tests: every new active user gets **its own** generated temporary password (24 characters, so far above the 14-character policy), written only to `--password-file`, which is now required with `--input` and `--reset`. A user created this way is restricted until it has enrolled an authenticator and chosen its own password (section 4).
 
 Delete each password CSV once its passwords have been handed over.
 
-## 4. Temporary passwords: the known gap
+## 4. Passwords, second factor and recovery (CRM-ACC-001C)
 
-EspoCRM 10.0.12 has **no "change password at next sign-in" flag**. Password-reset links need outbound email, which is out of scope. The mitigation:
-1. Each temporary password is handed to its user individually, never by email and never in a shared channel. Then its CSV is deleted.
-2. The user signs in and changes the password at once: own user menu > **Preferences**, then **Change Password**.
-3. The operator runs `provision_users.py dev --report-never-logged-in` after hand-over and again later. It lists active regular users whose `lastAccess` is empty. Such a user's temporary password is still the only one, so follow it up or `--reset` it.
+**What is enforced, and where.** Every human account (an administrator or a regular user) must hold a password of at
+least 14 characters and an authenticator application as its second factor. This is native EspoCRM wherever the platform
+has the control (the password strength and generation settings, the two-step sign-in with a time-based code, forced
+second factor, the switched-off recovery settings) and a small custom layer where it does not (a temporary-password
+flag, a gate that restricts an account until it has set itself up, an audit entity, a console recovery). The settings
+are in `config/release-settings.json` and are applied and read back as the platform stores them (`scripts/apply_settings.sh
+dev|beta`, and step 6b of `deploy_release.sh`). They fail the check if any one is changed.
+
+| Setting | Value | Effect |
+|---|---|---|
+| `passwordStrengthLength` | 14 | no password under 14 characters, on any route |
+| `passwordStrengthLetterCount`, `passwordStrengthNumberCount`, `passwordStrengthBothCases` | 1, 1, true | a letter, a number, both cases |
+| `passwordGenerateLength` | 16 | the **Generate** button on the user form makes 16 characters |
+| `passwordRecoveryDisabled`, `passwordRecoveryForAdminDisabled`, `passwordRecoveryForInternalUsersDisabled` | true | no emailed or link-based recovery for anyone |
+| `auth2FA`, `auth2FAForced`, `auth2FAMethodList` | true, true, `["Totp"]` | authenticator-based second factor, required, no other method |
+| `auth2FAInPortal` | false | portal accounts do not sign in to this application at all |
+| `authenticationMethod` | `Espo` | the platform's own password sign-in; no alternative method that could skip the second factor |
+
+**Creating a user, and the temporary password.** An administrator creates a user in **Administration > Users** (use
+**Generate** for the password; it is shown once, on screen) or with `provision_users.py`. The password is a *temporary*
+one: the platform records that the account has a temporary password (`passwordChangeRequired`, set by the application on
+every create and every password write by anyone other than the account itself, and not settable by an administrator).
+Hand the password over individually, never by email or in a shared channel, then delete the file or close the screen.
+
+**What a temporary password allows.** Until the account has **both** enrolled an authenticator **and** chosen its own
+password, a server-side gate (`Classes/Authentication/AccountGate.php`, on the platform's own login hook, so on every route:
+web, API with a password, API with a token and every entry point) refuses everything except the few requests the set-up
+screens need: read the sign-in data, interface definitions and labels; sign out; change the own password; set up the own
+second factor; read the own record. An administrator is restricted in the same way: it cannot reach users, roles, settings
+or any other account's security until it has set itself up. The refusals are answered 403 and are not counted as failed
+sign-ins (counting them would lock the address out after a handful of screen requests).
+
+**First sign-in, in the browser.** Sign in with the temporary password. A dialog says the account must set up its second
+factor and change its password. **Proceed** opens the security dialog: enter the temporary password, enable the
+authenticator, scan the QR code (or type the secret) into an authenticator application, enter the 6-digit code. Then open
+the own profile (user menu, then the name) and choose **Change Password**: the current password, then a new one of at least
+14 characters. The restriction ends with the second of the two steps. From then on every sign-in asks for the password and
+the code.
+
+**Reset.** An administrator resets a password in the user's form. That makes the new password temporary again, ends every
+session of the account at once (earlier sessions are refused, 401) and records the event. The user then signs in with the
+temporary password and sets a new one (the authenticator stays enrolled). An administrator can also remove a user's
+authenticator; that ends its sessions as well and leaves the account restricted until it enrols again.
+
+**No bypass.** The routes the platform offers for emailed or link-based password recovery (`/User/passwordChangeRequest`,
+`/User/changePasswordByRequest`, `/UserSecurity/password/recovery`, `/UserSecurity/password/generate`) answer 403 for
+everyone. An API key signs in only an API account; a person cannot sign in with a key. Portal accounts are refused.
+The tooling accounts: `er-reader` and `er-import` are API accounts (key, no password, no second factor to bypass);
+`er-tooling` is an administrator and has its own authenticator, whose secret sits beside its password in its private file
+(section 9). If an administrator switches the second-factor settings off in the settings screen, **no** human account is
+clear: everyone is restricted until the settings hold again, so switching them off opens nothing.
+
+**Audit.** Each password creation, administrator reset, own change, console recovery, and each authenticator enrolment and
+removal is recorded as a *security event* (kind, time, who did it, whose account), with no password, code or secret. Read
+them in the browser at `#SecurityEvent` or with `GET /api/v1/SecurityEvent` as an administrator. Nobody can change or
+delete them: not an administrator, not the ER User role (which cannot read them either), not through mass actions.
+The platform's own sign-in log (`AuthLogRecord`, kept 13 months, release settings) also shows each sign-in, with its denial
+reason. Neither holds a password: the application stores only the platform's hash, never the text.
+
+### Recovery (a lost password or authenticator, including the last administrator)
+
+Recovery needs control of the host; there is no network route to it. It uses the platform's own console inside the
+application container.
+
+```sh
+scripts/admin_recovery.sh dev|beta <account name> --password-file /root/crm-access/<new file name>
+```
+
+It makes a new strong temporary password into the new private file (mode 0600, never overwritten, outside the repository),
+passes it to the console command on standard input and never prints it. The command sets the password, **removes the
+account's authenticator**, ends its earlier sessions and records the event (kinds `passwordConsole` and
+`secondFactorRemoved`, actor `system`). It refuses API and system accounts. The account owner then signs in with the
+temporary password, enrols a new authenticator and chooses a new password, exactly as for a new account. Hand the file
+over privately and delete it. A recovery that fails removes its file and changes nothing.
+
+For the administrator tooling account `er-tooling`: after the recovery, put the new password in its secret file (one line)
+and run `scripts/tooling_account.sh <target> enrol --secret-file <that file>` (section 9). Keep a second named human
+administrator enrolled as well, so that recovering one is never the only way in; the recovery above is the way back in when
+none can sign in.
+
+### What this does not do, and the cautions
+
+- **A stolen temporary password can enrol first.** Whoever signs in with it first enrols *their* authenticator. The
+  temporary password is therefore handed over individually and used promptly; an unused one is reset, and
+  `provision_users.py --report-never-logged-in` lists accounts that were never used.
+- **An administrator can reset another user's authenticator** (and so can take the account over by resetting its password
+  and enrolling). That is audited, but it is not prevented. Administrators are few and named.
+- **The authenticator secret is held by the platform** (`auth2FATotpSecret` in the database, as the platform does); a database
+  backup contains it. Protect backups as you protect the database.
+- **Everything custom here is open to review** in `custom/Espo/Custom` (the gate, the allow-list, the hooks, the audit
+  entity, the console command), and has a PHP test harness (`tests/unit/php/account_gate_harness.php`) and live acceptance
+  tests (`tests/acceptance/test_passwords_2fa.py`).
 
 ## 5. Salesforce keys
 
@@ -214,7 +296,7 @@ No script, suite or operator procedure asks for a person's administrator passwor
 
 | Account | Kind | Role | Used for |
 |---|---|---|---|
-| `er-tooling` | administrator (the platform's native type; the only kind that can manage roles, teams, users and settings) | none beyond administrator | Setup that only an administrator can do: `provision_access.py` (teams, roles, API users, settings, dashboards), `provision_users.py`, the role check of the beta-safe suite, the identity and access suites that create their own test users, and `deploy_release.sh`'s provisioning step. |
+| `er-tooling` | administrator (the platform's native type; the only kind that can manage roles, teams, users and settings), **with an authenticator** (CRM-ACC-001C) | none beyond administrator | Setup that only an administrator can do: `provision_access.py` (teams, roles, API users, settings, dashboards), `provision_users.py`, the role check of the beta-safe suite, the identity and access suites that create their own test users, and `deploy_release.sh`'s provisioning step. |
 | `er-reader` | API | `ER Reader`: reads, nothing else | Exports and reports: `export_csv.py`, `identity_report.py`, the read-only acceptance suite. |
 | `er-import` | API | `ER Import`: create and edit, never delete | Loading records: the importer, the synthetic seeder, the UAT records. |
 
@@ -228,7 +310,8 @@ No script, suite or operator procedure asks for a person's administrator passwor
 install -d -m 0700 /root/crm-access
 scripts/tooling_account.sh dev bootstrap --secret-file /root/crm-access/er-tooling.secret   # creates er-tooling, sets its password from a generated secret
 scripts/tooling_account.sh dev sources <the host's address as the application sees it>
+CRM_BASE_URL=http://<CRM_BIND_IP>:8180 scripts/tooling_account.sh dev enrol --secret-file /root/crm-access/er-tooling.secret   # enrols its authenticator; the file then holds password and secret (two lines)
 ( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=er-tooling CRM_TOOL_SECRET_FILE=/root/crm-access/er-tooling.secret
   python3 scripts/provision_access.py dev --key-file /root/crm-access/import-key-<UTC>.env )   # also creates er-reader and er-import
 ```
-The API keys are then in the files written beside `--key-file`; use them as `CRM_TOOL_SECRET_FILE` with `CRM_TOOL_USERNAME=er-reader` or `er-import`. To rotate the administrator secret, run `bootstrap` again with a new file name. Retire the previous file.
+The API keys are then in the files written beside `--key-file`; use them as `CRM_TOOL_SECRET_FILE` with `CRM_TOOL_USERNAME=er-reader` or `er-import`. To rotate the administrator secret, run `bootstrap` again with a new file name, then `enrol`. Retire the previous file. Until `enrol` has run, the administrator tooling account is restricted like any new human account and every tooling step that needs it (provisioning, settings, the identity and access suites) is refused (HTTP 403 or 401). `crm_api.EspoClient` sends the current 6-digit code with every request when the file holds the authenticator secret; the secret and the codes are never printed or logged.

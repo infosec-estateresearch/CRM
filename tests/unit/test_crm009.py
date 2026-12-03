@@ -1,6 +1,6 @@
 """CRM-009: crm-beta UAT mode (plain LAN HTTP), the per-mode crm-app scheme
-policy, beta user provisioning with a common UAT password and service
-identities, and scripts/uat_records.py. No private address is written here:
+policy, beta user provisioning with service
+identities (the common UAT password was removed by CRM-ACC-001C), and scripts/uat_records.py. No private address is written here:
 they are derived from the validator's RFC 1918 blocks (TestLiteralAddresses).
 """
 
@@ -473,9 +473,8 @@ class TestCheckAccessCli(unittest.TestCase):
         self.assertIn("CRM_BETA_SAFE_MODE=${DEPLOY_MODE:-production}", src)
 
 
-# --- provision_users: common password and service identities ---------------------
+# --- provision_users: service identities (CRM-ACC-001C: no common password) -------
 
-STRONG = "Uat-Common-Pass-2026"  # synthetic test value
 SERVICE = "ZZZTEST00000002AAA"   # intake.one plays a service identity here
 
 
@@ -507,106 +506,55 @@ class OwnRuntime(tp.UsersBase):
         return tp.run(provision_users.main, argv, fake or self.fake, environ=self.envs[argv[0]])
 
 
-class TestCommonPassword(OwnRuntime):
-    def setUp(self):
-        super().setUp()
-        patcher = mock.patch.object(provision_users, "COMMON_PASSWORD_OWNER_UID", os.getuid())
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def write_pw(self, text=STRONG + "\n", mode=0o600, name="common"):
-        path = self.path(name)
-        with open(path, "w") as fh:
-            fh.write(text)
-        os.chmod(path, mode)
-        return path
+class TestNoCommonPassword(OwnRuntime):
+    """CRM-ACC-001C removed the common UAT password: no option, no code."""
 
     def run_beta(self, *extra, users=None, fake=None):
         return self.run_users(["beta", "--input", self.write_users(users or tp.synthetic_users()),
                                "--legacy-shared", tp.LEGACY, *extra], fake)
 
-    def users(self):
-        return {u["userName"]: u for u in self.fake.records["User"].values()
-                if u.get("type") == "regular"}
-
-    def test_new_active_users_get_the_common_password_and_nothing_is_recorded(self):
-        code, out, err = self.run_beta("--common-password-file", self.write_pw(),
-                                       "--service-identity", SERVICE)
-        self.assertEqual(code, 0, err)
-        users = self.users()
-        self.assertEqual(self.fake.passwords[users["staff.one"]["id"]], STRONG)
-        self.assertTrue(users["staff.one"]["isActive"])
-        self.assertFalse(users["staff.one"]["sendAccessInfo"])
-        for name in ("intake.one", "former.one", "shared.intake"):  # service, inactive, legacy
-            with self.subTest(user=name):
-                self.assertFalse(users[name]["isActive"])
-                self.assertNotEqual(self.fake.passwords[users[name]["id"]], STRONG)
-        self.assertEqual((users["intake.one"]["firstName"], users["intake.one"]["lastName"]),
-                         ("Sam", "Sampleton"))  # names kept
-        counts = json.loads(out)
-        self.assertEqual((counts["passwordsIssued"], counts["commonPasswordUsers"]), (0, 1))
-        self.assertNotIn(STRONG, out + err)
-        self.assertEqual(os.listdir(self.tmp.name).count("pw.csv"), 0)
-        admin = self.fake.records["User"]["admin1"]
-        self.assertNotIn("admin1", self.fake.passwords)
-        self.assertEqual(admin["type"], "admin")
-        for call in self.fake.calls:  # the ER Import API user is never written
-            if call["method"] in ("POST", "PUT") and call["data"]:
-                self.assertNotEqual(call["data"].get("type"), "api")
-
-    def test_password_file_when_given_records_nothing_and_rerun_touches_no_password(self):
-        pw = self.write_pw()
-        code, _, err = self.run_beta("--common-password-file", pw,
-                                     "--password-file", self.path("gen.csv"))
-        self.assertEqual(code, 0, err)
-        self.assertFalse(os.path.lexists(self.path("gen.csv")))
-        before = dict(self.fake.passwords)
-        self.fake.calls.clear()
-        code, _, err = self.run_beta("--common-password-file", pw)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(self.fake.writes(), [])
-        self.assertEqual(self.fake.passwords, before)
-
-    def test_bad_password_files_refused_before_any_request(self):
-        target = self.write_pw(name="real")
-        link = self.path("link")
-        os.symlink(target, link)
-        cases = {
-            "symlink": link, "missing": self.path("nope"), "directory": self.tmp.name,
-            "mode 0644": self.write_pw(mode=0o644, name="m644"),
-            "mode 0400": self.write_pw(mode=0o400, name="m400"),
-            "short": self.write_pw("Short-Pass-1\n", name="short"),
-            "two classes": self.write_pw("onlylowercaseand12345\n", name="two"),
-            "two lines": self.write_pw(STRONG + "\n" + STRONG + "\n", name="lines"),
-            "empty": self.write_pw("", name="empty"),
-        }
-        for name, path in cases.items():
-            with self.subTest(case=name):
-                fake = tp.FakeEspo()
-                code, out, err = self.run_beta("--common-password-file", path, fake=fake)
-                self.assertNotEqual(code, 0)
-                self.assertEqual(fake.calls, [])
-                self.assertNotIn(STRONG, out + err)
-
-    def test_not_root_owned_refused(self):
-        with mock.patch.object(provision_users, "COMMON_PASSWORD_OWNER_UID", os.getuid() + 1):
-            fake = tp.FakeEspo()
-            code, _, err = self.run_beta("--common-password-file", self.write_pw(), fake=fake)
-        self.assertEqual(code, 1)
-        self.assertIn("owned by root", err)
-        self.assertEqual(fake.calls, [])
-
-    def test_dev_and_reset_refused(self):
-        pw = self.write_pw()
+    def test_the_option_is_gone(self):
         fake = tp.FakeEspo()
-        code, _, err = self.run_users(["dev", "--input", self.write_users(tp.synthetic_users()),
-                                       "--common-password-file", pw], fake)
-        self.assertEqual(code, 1)
-        self.assertIn("only for target beta", err)
-        code, _, err = self.run_users(["beta", "--reset", SERVICE,
-                                       "--common-password-file", pw], fake)
-        self.assertEqual(code, 1)
+        with open(self.path("common"), "w") as fh:
+            fh.write("Uat-Common-Pass-2026\n")
+        os.chmod(self.path("common"), 0o600)
+        with self.assertRaises(SystemExit):  # argparse refuses an option that does not exist
+            self.run_beta("--common-password-file", self.path("common"), "--password-file", self.path("gen.csv"),
+                          fake=fake)
         self.assertEqual(fake.calls, [])
+        src = read(os.path.join(REPO, "scripts", "provision_users.py"))
+        for gone in ("common-password-file", "read_common_password", "COMMON_PASSWORD", "NoPasswordFile"):
+            self.assertNotIn(gone, src)
+
+    def test_beta_needs_a_password_file_and_every_active_user_gets_its_own_password(self):
+        fake = tp.FakeEspo()
+        code, _, err = self.run_beta(fake=fake)
+        self.assertEqual(code, 1)
+        self.assertIn("--password-file is required", err)
+        self.assertEqual(fake.calls, [])
+        code, out, err = self.run_beta("--password-file", self.path("gen.csv"))
+        self.assertEqual(code, 0, err)
+        rows = self.read_csv("gen.csv")[1:]
+        passwords = [r[2] for r in rows]
+        self.assertEqual(len(passwords), len(set(passwords)))
+        self.assertTrue(passwords)
+        for password in passwords:
+            self.assertGreaterEqual(len(password), 14)
+            self.assertTrue(any(c.islower() for c in password) and any(c.isupper() for c in password)
+                            and any(c.isdigit() for c in password))
+        self.assertNotIn("commonPasswordUsers", json.loads(out))
+
+    def test_unusable_passwords_meet_the_strength_rules_too(self):
+        for _ in range(500):
+            password = provision_users.unusable_password()
+            self.assertGreaterEqual(len(password), 14)
+            self.assertTrue(any(c.islower() for c in password) and any(c.isupper() for c in password)
+                            and any(c.isdigit() for c in password))
+
+    def test_the_generator_meets_the_fourteen_character_minimum(self):
+        self.assertGreaterEqual(provision_users.MIN_PASSWORD_LENGTH, 14)
+        with self.assertRaises(ValueError):
+            provision_users.generate_password(13)
 
 
 class TestServiceIdentity(OwnRuntime):
