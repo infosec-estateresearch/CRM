@@ -29,5 +29,8 @@
             "retired": "retired",
             "superseded": "superseded"
         }
+    },
+    "presetFilters": {
+        "active": "Active groups"
     }
 }

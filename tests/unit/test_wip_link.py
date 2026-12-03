@@ -60,8 +60,13 @@ def check_metadata(doc, raw=None):
     problems = []
     if raw is not None and BASE_RELATIONSHIP_PANELS not in raw:
         problems.append("relationshipPanels is not byte-identical to the base")
-    if set(doc) != {"relationshipPanels", "menu", "removeDisabled", "massRemoveDisabled", "mergeDisabled"}:
+    # CRM-FG-001 adds bottomPanels: the one Group Members panel, and nothing else.
+    if set(doc) != {"relationshipPanels", "menu", "removeDisabled", "massRemoveDisabled", "mergeDisabled",
+                    "bottomPanels"}:
         problems.append(f"top-level keys: {sorted(doc)}")
+    if doc.get("bottomPanels") != {"detail": [{"name": "groupMembers", "label": "Group Members",
+                                               "view": "custom:views/account/panels/group-members", "order": 5}]}:
+        problems.append("bottomPanels is not the Group Members panel")
     menu = doc.get("menu")
     if not isinstance(menu, dict) or set(menu) != {"detail"}:
         return problems + ["menu must be exactly {detail}"]
@@ -348,7 +353,9 @@ class TestDiffScope(unittest.TestCase):
         found = []
         for root, _, files in os.walk(os.path.join(REPO, "client")):
             found += [os.path.relpath(os.path.join(root, f), REPO) for f in files]
-        self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL]))
+        # CRM-FG-001 adds one view: the Group Members panel of a firm.
+        self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL,
+                                                "client/custom/src/views/account/panels/group-members.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

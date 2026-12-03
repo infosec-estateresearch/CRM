@@ -1,4 +1,7 @@
 {
+    "labels": {
+        "Group Members": "Group Members"
+    },
     "fields": {
         "type": "Tier",
         "industry": "Industry",

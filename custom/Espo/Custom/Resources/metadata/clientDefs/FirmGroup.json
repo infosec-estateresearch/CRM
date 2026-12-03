@@ -13,5 +13,10 @@
             "removeDisabled": true,
             "unlinkDisabled": true
         }
-    }
+    },
+    "filterList": [
+        {
+            "name": "active"
+        }
+    ]
 }
