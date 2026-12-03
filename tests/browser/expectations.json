@@ -655,6 +655,135 @@
           "declarations": {}
         }
       ]
+    },
+    "J10": {
+      "title": "firm groups",
+      "steps": [
+        {
+          "id": "create-group",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "create-firm-in-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-members-panel",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "remove-from-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "add-to-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "move-between-groups",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "stale-move-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "refused",
+            "user": "refused"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ],
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "contact-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "direct-writes-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-not-deletable",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "graph-and-panels-preserved",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
     }
   }
 }

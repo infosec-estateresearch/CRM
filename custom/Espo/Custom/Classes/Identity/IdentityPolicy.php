@@ -27,6 +27,7 @@ final class IdentityPolicy
     public const REL_ENQUIRY_FIRM = 'enquiryFirm';
     public const REL_SUCCESSOR = 'successor';
     public const REL_STATUS = 'status';
+    public const REL_FIRM_GROUP = 'firmGroup';
 
     public const RELATIONSHIPS = [
         self::REL_PARENT_FIRM,
@@ -35,11 +36,13 @@ final class IdentityPolicy
         self::REL_ENQUIRY_FIRM,
         self::REL_SUCCESSOR,
         self::REL_STATUS,
+        self::REL_FIRM_GROUP,
     ];
 
     /** Foreign-key attributes that carry an identity relationship, by entity type. */
     public const FOREIGN_KEYS = [
-        'Account' => ['parentId' => self::REL_PARENT_FIRM, 'successorId' => self::REL_SUCCESSOR],
+        'Account' => ['parentId' => self::REL_PARENT_FIRM, 'successorId' => self::REL_SUCCESSOR,
+            'firmGroupId' => self::REL_FIRM_GROUP],
         'Contact' => ['accountId' => self::REL_PRIMARY_FIRM, 'successorId' => self::REL_SUCCESSOR],
         'Opportunity' => ['accountId' => self::REL_ENQUIRY_FIRM],
     ];
@@ -111,7 +114,7 @@ final class IdentityPolicy
     /** Links where a bulk link (mass relate) is refused. */
     public const BULK_REFUSED_LINKS = [
         'Account' => ['branches', 'parent', 'contacts', 'contactsPrimary', 'opportunities',
-            'successor', 'predecessors'],
+            'successor', 'predecessors', 'firmGroup'],
         'Contact' => ['accounts', 'account', 'successor', 'predecessors'],
         'Opportunity' => ['account'],
     ];

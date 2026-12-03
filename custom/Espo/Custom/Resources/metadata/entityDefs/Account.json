@@ -7,14 +7,30 @@
         },
         "type": {
             "type": "enum",
-            "options": ["", "Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5", "Prospect", "Closed/Ceased Trading"],
+            "options": [
+                "",
+                "Tier 1",
+                "Tier 2",
+                "Tier 3",
+                "Tier 4",
+                "Tier 5",
+                "Prospect",
+                "Closed/Ceased Trading"
+            ],
             "default": "",
             "isSorted": false,
             "audited": true
         },
         "industry": {
             "type": "enum",
-            "options": ["", "Solicitor", "Other Legal Service", "Barrister", "Accountant", "Other"],
+            "options": [
+                "",
+                "Solicitor",
+                "Other Legal Service",
+                "Barrister",
+                "Accountant",
+                "Other"
+            ],
             "default": "",
             "isSorted": false,
             "audited": true
@@ -29,7 +45,13 @@
         },
         "learningPlatformAccess": {
             "type": "enum",
-            "options": ["", "No", "TLP", "Full Access", "E-Course"],
+            "options": [
+                "",
+                "No",
+                "TLP",
+                "Full Access",
+                "E-Course"
+            ],
             "default": "No",
             "isSorted": false,
             "audited": true,
@@ -53,7 +75,11 @@
         "identityStatus": {
             "type": "enum",
             "layoutMassUpdateDisabled": true,
-            "options": ["active", "retired", "superseded"],
+            "options": [
+                "active",
+                "retired",
+                "superseded"
+            ],
             "default": "active",
             "isSorted": false,
             "isCustom": true
@@ -95,6 +121,12 @@
             "isCustom": true,
             "layoutListDisabled": true,
             "layoutMassUpdateDisabled": true
+        },
+        "firmGroup": {
+            "type": "link",
+            "audited": true,
+            "layoutMassUpdateDisabled": true,
+            "isCustom": true
         }
     },
     "links": {
@@ -121,15 +153,28 @@
             "entity": "Account",
             "foreign": "successor",
             "isCustom": true
+        },
+        "firmGroup": {
+            "type": "belongsTo",
+            "entity": "FirmGroup",
+            "foreign": "members",
+            "isCustom": true
         }
     },
     "collection": {
-        "textFilterFields": ["name", "emailAddress", "phoneNumber", "billingAddressPostalCode"]
+        "textFilterFields": [
+            "name",
+            "emailAddress",
+            "phoneNumber",
+            "billingAddressPostalCode"
+        ]
     },
     "indexes": {
         "sfId": {
             "type": "unique",
-            "columns": ["sfId"]
+            "columns": [
+                "sfId"
+            ]
         }
     }
 }

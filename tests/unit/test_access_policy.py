@@ -260,7 +260,8 @@ class TestScopeSet(unittest.TestCase):
         self.assertFalse(set(policy.ACL_ENTITY_SCOPES) & set(policy.ACL_BOOLEAN_SCOPES))
         self.assertEqual(len(policy.ACL_SCOPES), len(set(policy.ACL_SCOPES)))
         self.assertEqual(set(policy.MAIN_SCOPES) | set(policy.READ_ONLY_SCOPES)
-                         | set(policy.UNUSED_SCOPES) | set(policy.ADMIN_MANAGED_SCOPES),
+                         | set(policy.UNUSED_SCOPES) | set(policy.ADMIN_MANAGED_SCOPES)
+                         | {"FirmGroup"},  # CRM-FG-001: groups are managed by ER User, read by the others
                          set(policy.ACL_ENTITY_SCOPES))
         self.assertEqual(set(policy.HUMAN_BOOLEAN), set(policy.ACL_BOOLEAN_SCOPES))
 
@@ -487,7 +488,7 @@ class TestMetadataConsistency(unittest.TestCase):
         self.assertTrue(set(os.listdir(os.path.join(RES, "layouts"))) <= {
             "User", "Account", "Contact", "Opportunity", "ServiceType",  # CRM-004 adds two
             "Call", "Meeting", "Task",  # CRM-005
-            "IdentityAudit", "SecurityEvent", "BusinessAudit"})  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT
+            "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup"})  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
 
     def test_role_field_data_names_real_fields(self):
         defs = dict(self.defs, **{e: load_json(  # CRM-004 Opportunity, CRM-005 activities
@@ -565,6 +566,10 @@ class TestHookFile(unittest.TestCase):
             os.path.join("SecurityEvent", "ProtectSecurityEvent.php"),   # CRM-ACC-001C
             os.path.join("BusinessAudit", "ProtectBusinessAudit.php"),   # CRM-AUDIT
             os.path.join("Export", "BindRequester.php"),   # CRM-AUDIT: the requester of a scheduled export
+            os.path.join("Account", "FirmGroupBeforeSave.php"),   # CRM-FG-001: only the guarded move changes a firm's group
+            os.path.join("FirmGroup", "FirmGroupBeforeSave.php"), os.path.join("FirmGroup", "FirmGroupBeforeRemove.php"),
+            os.path.join("FirmGroup", "FirmGroupAfterRelate.php"), os.path.join("FirmGroup", "FirmGroupAfterUnrelate.php"),
+            os.path.join("FirmGroup", "FirmGroupAfterMassRelate.php"),   # CRM-FG-001: no hard delete, no link route
             os.path.join("User", "PasswordEvents.php"),
             os.path.join("UserData", "TwoFactorEvents.php"),
             os.path.join("Opportunity", "AuditDelete.php"),  # CRM-AUDIT replaces ProtectFromDelete

@@ -49,6 +49,9 @@
         },
         "predecessors": {
             "massLink": false
+        },
+        "firmGroup": {
+            "massLink": false
         }
     }
 }

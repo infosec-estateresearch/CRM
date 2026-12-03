@@ -41,5 +41,11 @@
         "predecessors": {
             "massLink": false
         }
-    }
+    },
+    "readLoaderClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\Loaders\\ContactGroup"
+    ],
+    "listLoaderClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\Loaders\\ContactGroup"
+    ]
 }

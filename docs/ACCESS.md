@@ -38,6 +38,7 @@ EspoCRM 10.0.12 has no `aclStrictMode` setting here, so it runs in non-strict mo
 |---|---|---|
 | Account, Contact, Opportunity, Call, Meeting, Task, Email | as the table above | as the table above |
 | Document, DocumentFolder, User, Team | read all only (no create, edit or delete) | the same |
+| FirmGroup (CRM-FG-001, [FIRMGROUP.md](FIRMGROUP.md)) | create yes; read all; edit all; delete no | read all only (no create, edit or delete): the importer cannot choose a group |
 | Currency (level-based ACL in EspoCRM 10.0.12: actions `read` and `edit` only, levels `yes`/`no`; `read: all` is refused with HTTP 400) | `read: yes`, `edit: no` (read-only) | the same |
 | Lead, Campaign, TargetList, TargetListCategory, KnowledgeBaseArticle, KnowledgeBaseCategory, Template, EmailTemplate, EmailTemplateCategory, Case (generic CRM features Estate Research does not use) | `false` (no access, hidden) | `false` |
 | Activities, Calendar, GlobalStream, WorkingTimeCalendar (boolean) | `true` | `false` |

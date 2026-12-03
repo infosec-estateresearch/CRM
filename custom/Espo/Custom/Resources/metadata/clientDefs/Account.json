@@ -28,5 +28,15 @@
                 }
             ]
         }
+    },
+    "bottomPanels": {
+        "detail": [
+            {
+                "name": "groupMembers",
+                "label": "Group Members",
+                "view": "custom:views/account/panels/group-members",
+                "index": 1.5
+            }
+        ]
     }
 }

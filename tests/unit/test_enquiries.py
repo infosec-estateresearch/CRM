@@ -215,14 +215,16 @@ class TestRepository(unittest.TestCase):
                           # CRM-IDINT-001: identity status and successor (3.5)
                           "identityStatus", "successor", "predecessors",
                           # CRM-ACC-001B: kept off the mass update screen (override of the platform field)
-                          "accounts"})
+                          "accounts",
+                          # CRM-FG-001: the contact's GroupID, derived from its primary firm and never stored
+                          "groupId", "groupName"})
 
     def test_every_new_json_file_names_only_opportunity_or_service_type(self):
         for kind in ("entityDefs", "clientDefs", "logicDefs", "selectDefs", "scopes"):
             for name in os.listdir(os.path.join(policy.RES, "metadata", kind)):
                 self.assertIn(name[:-5], {"Account", "Contact", "User", "Opportunity",
                                           "ServiceType", "Call", "Meeting", "Task",
-                                          "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT
+                                          "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
                                           "Preferences"},  # CRM-ACC-001A item 15 (default only)
                               f"{kind}/{name}")
 

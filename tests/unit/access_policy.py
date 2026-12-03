@@ -39,6 +39,7 @@ ACL_ENTITY_SCOPES = [
     "ServiceType",  # added by CRM-004 (custom reference entity)
     "IdentityAudit",  # added by CRM-IDINT-001 (custom entity; written by the server only)
     "BusinessAudit",  # added by CRM-AUDIT (export, enquiry delete and restore audit; written by the server only)
+    "FirmGroup",  # added by CRM-FG-001 (custom entity: firm groups; membership changes only by the guarded move)
 ]
 ACL_BOOLEAN_SCOPES = [
     "Activities", "Calendar", "EmailAccountScope", "ExternalAccount", "GlobalStream", "Import",
@@ -122,11 +123,12 @@ _IMPORT_ADMIN_MANAGED = {s: _row("yes", "all", "no") for s in ADMIN_MANAGED_SCOP
 _HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED)
 EXPECTED_DATA = {
     USER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "no", "no")},  # CRM-AUDIT: enquiry delete is audited
+                "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "no", "no"),  # CRM-AUDIT: enquiry delete is audited
+                "FirmGroup": _row("yes", "all", "no")},  # CRM-FG-001: both user types manage groups; nobody deletes one
                **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
-    IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, **_FIXED, **IMPORT_BOOLEAN,
+    IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **IMPORT_BOOLEAN,
                   **_IMPORT_ADMIN_MANAGED),
-    READER: dict({s: read_only_row(s) for s in MAIN_SCOPES}, **_FIXED, **READER_BOOLEAN,
+    READER: dict({s: read_only_row(s) for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **READER_BOOLEAN,
                  **_HUMAN_ADMIN_MANAGED),
 }
 
