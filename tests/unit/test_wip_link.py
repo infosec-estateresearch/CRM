@@ -358,8 +358,10 @@ class TestDiffScope(unittest.TestCase):
         for root, _, files in os.walk(os.path.join(REPO, "client")):
             found += [os.path.relpath(os.path.join(root, f), REPO) for f in files]
         # CRM-FG-001 adds one view: the Group Members panel of a firm.
+        # CRM-UX-001 adds the contact's Firms field view.
         self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL,
-                                                "client/custom/src/views/account/panels/group-members.js"]))
+                                                "client/custom/src/views/account/panels/group-members.js",
+                                                "client/custom/src/views/contact/fields/accounts.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

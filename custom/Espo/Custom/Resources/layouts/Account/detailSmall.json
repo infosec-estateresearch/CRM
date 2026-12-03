@@ -1,0 +1,29 @@
+[
+    {
+        "label": "",
+        "rows": [
+            [
+                {
+                    "name": "name"
+                },
+                {
+                    "name": "parent"
+                }
+            ],
+            [
+                {
+                    "name": "billingAddress",
+                    "fullWidth": true
+                }
+            ],
+            [
+                {
+                    "name": "type"
+                },
+                {
+                    "name": "firmGroup"
+                }
+            ]
+        ]
+    }
+]

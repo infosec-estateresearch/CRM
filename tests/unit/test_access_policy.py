@@ -388,7 +388,9 @@ CORE_OVERRIDE_EXCEPTIONS = {("Contact", "opportunityRole"): {"audited", "options
                             ("Contact", "title"): {"maxLength"},
                             # CRM-ACC-001B: the firm fields stay off the mass update screen (the server refuses them too).
                             ("Contact", "account"): {"audited", "layoutMassUpdateDisabled"},
-                            ("Contact", "accounts"): {"layoutMassUpdateDisabled"},
+                            # CRM-UX-001: the contact's Firms field is the custom view (search shows postcode, branch and group;
+                            # primary replacement is confirmed) with the + button that creates a missing firm.
+                            ("Contact", "accounts"): {"layoutMassUpdateDisabled", "view", "createButton"},
                             ("Opportunity", "account"): {"layoutMassUpdateDisabled"}}
 
 

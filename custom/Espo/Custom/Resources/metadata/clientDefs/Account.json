@@ -11,6 +11,9 @@
         "contacts": {
             "removeDisabled": true,
             "unlinkDisabled": true
+        },
+        "firmGroup": {
+            "selectPrimaryFilterName": "active"
         }
     },
     "removeDisabled": true,
