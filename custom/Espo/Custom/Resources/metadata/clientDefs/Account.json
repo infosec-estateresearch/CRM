@@ -35,7 +35,7 @@
                 "name": "groupMembers",
                 "label": "Group Members",
                 "view": "custom:views/account/panels/group-members",
-                "order": 5
+                "index": 1.5
             }
         ]
     }

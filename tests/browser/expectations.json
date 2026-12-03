@@ -655,6 +655,110 @@
           "declarations": {}
         }
       ]
+    },
+    "J10": {
+      "title": "firm groups",
+      "steps": [
+        {
+          "id": "create-group",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "create-firm-in-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-members-panel",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "remove-from-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "add-to-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "move-between-groups",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "stale-move-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "refused",
+            "user": "refused"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "contact-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "direct-writes-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-not-deletable",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "graph-and-panels-preserved",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
     }
   }
 }

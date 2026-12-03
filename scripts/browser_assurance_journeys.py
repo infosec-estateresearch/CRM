@@ -1349,6 +1349,302 @@ def j9_audit_records_protected(c):
     return "not offered", "BusinessAudit", rid, None
 
 
+# --- J10 firm groups (CRM-FG-001) --------------------------------------------------------------------------------
+# Both user types manage groups and membership on the screens: create a group, choose it when creating a firm, read
+# the Group Members panel, add, move and remove a firm, and see a stale move refused. Writes that no screen offers
+# (editing a firm's group, linking from the group, deleting a group) are refused by the server. A group's firms are
+# listed on the group's own page, and a contact's GroupID is its primary firm's group.
+
+def fg_group(c, label):
+    n = name(c, label)
+    return {"id": make_record(c, "FirmGroup", {"name": n}), "name": n}
+
+
+def fg_firm(c, label, group=None, parent=None):
+    n = name(c, label)
+    data = {"name": n}
+    if group:
+        data["firmGroupId"] = group["id"]
+    if parent:
+        data["parentId"] = parent["id"]
+    return {"id": make_record(c, "Account", data), "name": n}
+
+
+def fg_of(c, firm):
+    return c.admin.call("GET", f"Account/{firm['id']}").get("firmGroupId")
+
+
+def fg_audits(c, firm):
+    return c.admin.call("GET", "IdentityAudit", params={
+        "maxSize": 50, "where[0][type]": "equals", "where[0][attribute]": "recordId", "where[0][value]": firm["id"],
+        "where[1][type]": "equals", "where[1][attribute]": "relationship", "where[1][value]": "firmGroup"})["total"]
+
+
+def fg_open_firm(c, firm):
+    if open_screen(c, f"Account/view/{firm['id']}", ".panel[data-name=groupMembers] .fg-head, "
+                                                    ".panel[data-name=groupMembers] .fg-state") == "denied":
+        return False
+    try:
+        c.page.wait_for_selector(".panel[data-name=groupMembers] .fg-head", timeout=STEP_MS)
+    except Exception:
+        html = c.page.evaluate("""() => { const all = Array.from(document.querySelectorAll('.panel[data-name]')).map(
+                e => e.getAttribute('data-name') + '=' + e.getAttribute('data-tab') + (e.className.includes('tab-hidden') ? 'H' : ''));
+            const t = document.querySelector('.tabs');
+            return all.join(' ; ') + ' | tabs=' + (t ? t.innerText.replace(/\\s+/g, ' ').slice(0, 120) : 'none'); }""")
+        raise RuntimeError("the Group Members panel did not show: " + html)
+    settle(c)
+    return True
+
+
+def fg_confirm(c):
+    c.page.locator(".modal:visible [data-name=confirm]").first.click(timeout=STEP_MS)
+
+
+def fg_wait_group(c, firm, expected):
+    deadline = time.time() + STEP_MS / 1000
+    while time.time() < deadline:
+        if fg_of(c, firm) == expected:
+            return True
+        c.page.wait_for_timeout(300)
+    return False
+
+
+def fg_pick(c, group):
+    """The group picker dialog: search by name and choose the row."""
+    p = c.page
+    p.wait_for_selector(".modal tr[data-id]", timeout=STEP_MS)
+    settle(c)
+    with p.expect_response(lambda r: r.request.method == "GET" and "textFilter" in r.url, timeout=STEP_MS):
+        p.fill(".modal input[data-name=textFilter]", group["name"])
+        p.press(".modal input[data-name=textFilter]", "Enter")
+    settle(c)
+    p.locator(f".modal tr[data-id='{group['id']}'] a[data-action=select], "
+              f".modal tr[data-id='{group['id']}'] a.link").first.click(timeout=STEP_MS)
+
+
+def j10_create_group(c):
+    n = name(c, "Group")
+    if create_screen(c, "FirmGroup") == "denied":
+        return "not offered", "FirmGroup", None, None
+    c.page.fill(".field[data-name=name] input", n)
+    observed, rid = save(c, "FirmGroup")
+    if observed == "performed":
+        record = c.admin.call("GET", f"FirmGroup/{rid}")
+        if (record["identityStatus"], record["name"]) != ("active", n):
+            raise RuntimeError("the new group is not active or not named as typed")
+    return observed, "FirmGroup", rid, {"name": n}
+
+
+def j10_create_firm_in_group(c):
+    g = fg_group(c, "CreateGroup")
+    n = name(c, "FirmInGroup")
+    if create_screen(c, "Account") == "denied":
+        return "not offered", "Account", None, None
+    c.page.fill(".field[data-name=name] input", n)
+    choose(c.page, ".field[data-name=firmGroup]", g["name"])
+    observed, rid = save(c, "Account")
+    if observed == "performed":
+        if c.admin.call("GET", f"Account/{rid}").get("firmGroupId") != g["id"]:
+            raise RuntimeError("the firm was not created in the chosen group")
+        if fg_audits(c, {"id": rid}) != 1:
+            raise RuntimeError("the creation in a group left no single audit record")
+    return observed, "Account", rid, {"name": n}
+
+
+def j10_group_members_panel(c):
+    g = fg_group(c, "PanelGroup")
+    a, b = fg_firm(c, "PanelA", g), fg_firm(c, "PanelB", g)
+    fg_firm(c, "PanelAlone")
+    if not fg_open_firm(c, a):
+        return "not offered", "Account", a["id"], None
+    p = c.page
+    link = p.locator(".panel[data-name=groupMembers] .fg-group-link").first
+    if link.inner_text().strip() != g["name"] or f"FirmGroup/view/{g['id']}" not in (link.get_attribute("href") or ""):
+        raise RuntimeError("the panel does not name and link the firm's group")
+    rows = p.locator(".panel[data-name=groupMembers] tr.fg-peer")
+    if [rows.nth(i).get_attribute("data-id") for i in range(rows.count())] != [b["id"]]:
+        raise RuntimeError("the panel does not list exactly the other member")
+    if "1 other firm" not in p.locator(".panel[data-name=groupMembers] .fg-count").inner_text():
+        raise RuntimeError("the panel does not count the other members")
+    c.shot(p, "firm-panel")
+    # the group's own page lists both members
+    if open_screen(c, f"FirmGroup/view/{g['id']}", ".panel[data-name=members]") == "denied":
+        return "not offered", "FirmGroup", g["id"], None
+    p.wait_for_selector(f".panel[data-name=members] tr[data-id='{a['id']}']", timeout=STEP_MS)
+    p.wait_for_selector(f".panel[data-name=members] tr[data-id='{b['id']}']", timeout=STEP_MS)
+    settle(c)
+    for sel in ("[data-action=create]", "[data-action=selectRelated]", "[data-action=unlinkRelated]",
+                "[data-action=removeRelated]"):
+        if offered(p, f".panel[data-name=members] {sel}"):
+            raise RuntimeError(f"the group's member list offers {sel}")
+    c.shot(p, "group-page")
+    return "performed", "FirmGroup", g["id"], None
+
+
+def j10_remove_from_group(c):
+    g = fg_group(c, "RemoveGroup")
+    a, b = fg_firm(c, "RemoveA", g), fg_firm(c, "RemoveB", g)
+    before = fg_audits(c, a)
+    if not fg_open_firm(c, a):
+        return "not offered", "Account", a["id"], None
+    p = c.page
+    if not offered(p, ".panel[data-name=groupMembers] [data-action=fgRemove]"):
+        return "not offered", "Account", a["id"], None
+    click_visible(p, ".panel[data-name=groupMembers] [data-action=fgRemove]")
+    fg_confirm(c)
+    if not fg_wait_group(c, a, None):
+        return "timeout", "Account", a["id"], None
+    p.wait_for_selector(".panel[data-name=groupMembers] .fg-none", timeout=STEP_MS)
+    if fg_audits(c, a) != before + 1:
+        raise RuntimeError("the removal did not leave exactly one audit record")
+    if fg_of(c, b) != g["id"]:
+        raise RuntimeError("the other member was changed")
+    # the last member sees the empty state
+    fg_open_firm(c, b)
+    p.wait_for_selector(".panel[data-name=groupMembers] .fg-empty", timeout=STEP_MS)
+    c.shot(p, "empty-state")
+    return "performed", "Account", a["id"], None
+
+
+def j10_add_to_group(c):
+    g = fg_group(c, "AddGroup")
+    fg_firm(c, "AddPeer", g)
+    a = fg_firm(c, "AddA")
+    before = fg_audits(c, a)
+    if not fg_open_firm(c, a):
+        return "not offered", "Account", a["id"], None
+    p = c.page
+    p.wait_for_selector(".panel[data-name=groupMembers] .fg-none", timeout=STEP_MS)
+    if not offered(p, ".panel[data-name=groupMembers] [data-action=fgAdd]"):
+        return "not offered", "Account", a["id"], None
+    click_visible(p, ".panel[data-name=groupMembers] [data-action=fgAdd]")
+    fg_pick(c, g)
+    fg_confirm(c)
+    if not fg_wait_group(c, a, g["id"]):
+        return "timeout", "Account", a["id"], None
+    p.wait_for_selector(".panel[data-name=groupMembers] tr.fg-peer", timeout=STEP_MS)
+    if fg_audits(c, a) != before + 1:
+        raise RuntimeError("the addition did not leave exactly one audit record")
+    return "performed", "Account", a["id"], None
+
+
+def j10_move_between_groups(c):
+    g1, g2 = fg_group(c, "MoveFrom"), fg_group(c, "MoveTo")
+    a = fg_firm(c, "MoveA", g1)
+    before = fg_audits(c, a)
+    if not fg_open_firm(c, a):
+        return "not offered", "Account", a["id"], None
+    p = c.page
+    if not offered(p, ".panel[data-name=groupMembers] [data-action=fgChange]"):
+        return "not offered", "Account", a["id"], None
+    click_visible(p, ".panel[data-name=groupMembers] [data-action=fgChange]")
+    fg_pick(c, g2)
+    fg_confirm(c)
+    if not fg_wait_group(c, a, g2["id"]):
+        return "timeout", "Account", a["id"], None
+    if fg_audits(c, a) != before + 1:
+        raise RuntimeError("the move did not leave exactly one audit record")
+    return "performed", "Account", a["id"], None
+
+
+def j10_stale_move_refused(c):
+    """Someone else moves the firm while this screen is open: the move from the stale screen changes nothing."""
+    g1, g2 = fg_group(c, "StaleFrom"), fg_group(c, "StaleTo")
+    a = fg_firm(c, "StaleA", g1)
+    if not fg_open_firm(c, a):
+        return "not offered", "Account", a["id"], None
+    p = c.page
+    if not offered(p, ".panel[data-name=groupMembers] [data-action=fgRemove]"):
+        return "not offered", "Account", a["id"], None
+    c.admin.call("POST", "Account/action/moveToGroup",
+                 data={"id": a["id"], "expectedGroupId": g1["id"], "groupId": g2["id"]})
+    before = fg_audits(c, a)
+    click_visible(p, ".panel[data-name=groupMembers] [data-action=fgRemove]")
+    fg_confirm(c)
+    if refusal_shown(p) != "refused":
+        return "timeout", "Account", a["id"], None
+    if fg_of(c, a) != g2["id"] or fg_audits(c, a) != before:
+        raise RuntimeError("a refused stale move changed the firm or left an audit record")
+    return "refused", "Account", a["id"], None
+
+
+def j10_contact_group(c):
+    g = fg_group(c, "ContactGroup")
+    a = fg_firm(c, "ContactFirm", g)
+    contact = make_record(c, "Contact", {"firstName": "Browser", "lastName": f"BRG{c.tag}{slug(c)}",
+                                         "accountsIds": [a["id"]]})
+    if open_screen(c, f"Contact/view/{contact}", ".detail-button-container") == "denied":
+        return "not offered", "Contact", contact, None
+    p = c.page
+    p.wait_for_selector(".field[data-name=groupName]", timeout=STEP_MS)
+    settle(c)
+    if g["name"] not in p.locator(".field[data-name=groupName]").inner_text() or \
+            g["id"] not in p.locator(".field[data-name=groupId]").inner_text():
+        raise RuntimeError("the contact does not show its primary firm's group")
+    stored = c.admin.call("GET", f"Contact/{contact}")
+    if "firmGroupId" in stored:
+        raise RuntimeError("the contact carries a stored group")
+    c.shot(p, "contact-group")
+    return "performed", "Contact", contact, None
+
+
+def j10_direct_writes_refused(c):
+    g = fg_group(c, "DirectGroup")
+    a, other = fg_firm(c, "DirectA", g), fg_firm(c, "DirectOther")
+    before = snapshot(c, "Account", [a["id"], other["id"]])
+    refuse_direct(c, "Account", [a["id"], other["id"]], before, "PUT", f"Account/{a['id']}", {"firmGroupId": None})
+    refuse_direct(c, "Account", [a["id"], other["id"]], before, "PUT", f"Account/{other['id']}",
+                  {"firmGroupId": g["id"]})
+    refuse_direct(c, "Account", [a["id"], other["id"]], before, "POST", f"FirmGroup/{g['id']}/members",
+                  {"id": other["id"]})
+    refuse_direct(c, "Account", [a["id"], other["id"]], before, "DELETE", f"FirmGroup/{g['id']}/members",
+                  {"id": a["id"]})
+    refuse_direct(c, "Account", [a["id"], other["id"]], before, "PUT", f"FirmGroup/{g['id']}",
+                  {"membersIds": [other["id"]]})
+    return "not offered", "Account", a["id"], None
+
+
+def j10_group_not_deletable(c):
+    g = fg_group(c, "KeepGroup")
+    before = snapshot(c, "FirmGroup", [g["id"]])
+    if open_screen(c, f"FirmGroup/view/{g['id']}", ".detail-button-container") == "denied":
+        return "not offered", "FirmGroup", g["id"], None
+    p = c.page
+    if p.locator(".dropdown-toggle:visible").count():
+        p.locator(".detail-button-container .dropdown-toggle:visible").first.click(timeout=STEP_MS)
+    if offered(p, "[data-action=delete]") or offered(p, "[data-action=merge]"):
+        raise RuntimeError("a group offers Remove or Merge")
+    refuse_direct(c, "FirmGroup", [g["id"]], before, "DELETE", f"FirmGroup/{g['id']}")
+    return "not offered", "FirmGroup", g["id"], None
+
+
+def j10_graph_and_panels_preserved(c):
+    """Group membership is separate from the head office and branch relationship: moving a head office changes
+    nothing about its branches (the branches panel itself is the usability work that follows)."""
+    g = fg_group(c, "GraphGroup")
+    head = fg_firm(c, "GraphHead")
+    branch = fg_firm(c, "GraphBranch", parent=head)
+    shape = lambda: {k: (v.get("parentId"), v.get("successorId"), v.get("identityStatus"))
+                     for k, v in ((r, c.admin.call("GET", f"Account/{r}")) for r in (head["id"], branch["id"]))}
+    before = shape()
+    if not fg_open_firm(c, head):
+        return "not offered", "Account", head["id"], None
+    p = c.page
+    p.wait_for_selector(".panel[data-name=groupMembers]", timeout=STEP_MS)
+    if not offered(p, ".panel[data-name=groupMembers] [data-action=fgAdd]"):
+        return "not offered", "Account", head["id"], None
+    click_visible(p, ".panel[data-name=groupMembers] [data-action=fgAdd]")
+    fg_pick(c, g)
+    fg_confirm(c)
+    if not fg_wait_group(c, head, g["id"]):
+        return "timeout", "Account", head["id"], None
+    if shape() != before:
+        raise RuntimeError("a group move changed the parent, successor or status of a firm")
+    if fg_of(c, branch) is not None:
+        raise RuntimeError("a branch took its head office's group")
+    return "performed", "Account", head["id"], None
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -1378,4 +1674,10 @@ JOURNEY_STEPS = {
     "J9": {"export": j9_export, "delete-enquiry": j9_delete_enquiry, "restore-from-audit": j9_restore_from_audit,
            "history": j9_history, "security-logs": j9_security_logs,
            "audit-records-protected": j9_audit_records_protected},
+    "J10": {"create-group": j10_create_group, "create-firm-in-group": j10_create_firm_in_group,
+            "group-members-panel": j10_group_members_panel, "remove-from-group": j10_remove_from_group,
+            "add-to-group": j10_add_to_group, "move-between-groups": j10_move_between_groups,
+            "stale-move-refused": j10_stale_move_refused, "contact-group": j10_contact_group,
+            "direct-writes-refused": j10_direct_writes_refused, "group-not-deletable": j10_group_not_deletable,
+            "graph-and-panels-preserved": j10_graph_and_panels_preserved},
 }

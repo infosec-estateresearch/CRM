@@ -65,7 +65,7 @@ def check_metadata(doc, raw=None):
                     "bottomPanels"}:
         problems.append(f"top-level keys: {sorted(doc)}")
     if doc.get("bottomPanels") != {"detail": [{"name": "groupMembers", "label": "Group Members",
-                                               "view": "custom:views/account/panels/group-members", "order": 5}]}:
+                                               "view": "custom:views/account/panels/group-members", "index": 1.5}]}:
         problems.append("bottomPanels is not the Group Members panel")
     menu = doc.get("menu")
     if not isinstance(menu, dict) or set(menu) != {"detail"}:
