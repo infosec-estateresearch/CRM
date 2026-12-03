@@ -586,9 +586,12 @@ def _kill_app_when_started(docker, compose, out, stop, applied):
 
 def _release_settings():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import shlex
+
     import release_settings
-    for name, kind, value in release_settings.load():
-        yield name, kind, ("true" if value else "false") if kind == "bool" else "'%s'" % value
+    for row in release_settings.lines(release_settings.load()):
+        name, kind, value, _expected = row.split("\t")
+        yield name, kind, shlex.quote(value)
 
 
 def _write_manifest(docker, out, accounts, expectations, images, fault=None):

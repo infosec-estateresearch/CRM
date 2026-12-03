@@ -350,7 +350,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(tmp) if n.startswith("crm-browser-")], [])
         manifest = json.loads(pathlib.Path(out, "manifest.json").read_text())
         self.assertEqual(manifest["commit"], "uncommitted")
-        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7"])
+        self.assertEqual(manifest["journeys"], ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8"])
         self.assertEqual(len(manifest["steps"]), 2 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
         self.assertNotIn("manifest.json", manifest["files"])
 
@@ -471,7 +471,7 @@ class VerifyTests(unittest.TestCase):
 class JourneyDataTests(unittest.TestCase):
     def test_every_journey_is_declared_for_both_kinds_and_implemented(self):
         doc = core.load_expectations(KINDS)
-        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7"])
+        self.assertEqual(sorted(doc["journeys"]), ["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8"])
         for jid, journey in doc["journeys"].items():
             for st in journey["steps"]:
                 self.assertEqual(sorted(st["expect"]), sorted(KINDS))
@@ -947,6 +947,7 @@ class WorkOrderItemTests(unittest.TestCase):
             raise RuntimeError("stopped")
         with mock.patch.object(runner, "run_journeys", fake_run), mock.patch.object(runner, "early_proof", lambda *a: True), \
                 mock.patch.object(runner, "wait_ready", lambda *a: None), mock.patch.object(runner, "provision", lambda *a: {}), \
+                mock.patch.object(runner, "onboard_admin", lambda cfg, admin: admin), \
                 mock.patch.object(runner.crm_api, "EspoClient", lambda *a: None), contextlib.redirect_stderr(io.StringIO()):
             rc = runner.main(["--config", os.path.join(tmp, "c.json"), "--out", os.path.join(tmp, "o")])
         self.assertEqual(rc, 1)

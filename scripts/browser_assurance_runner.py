@@ -22,6 +22,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import account_setup  # noqa: E402
 import browser_assurance_core as core  # noqa: E402
 import crm_api  # noqa: E402
 import provision_access  # noqa: E402
@@ -58,13 +59,27 @@ def provision(client, accounts):
     for acct in accounts:
         if not acct["roles"]:
             continue
-        pw = secrets.token_urlsafe(24)
+        temporary = account_setup.strong_password(20)
         client.create("User", {"userName": acct["userName"], "firstName": "Browser", "lastName": acct["kind"],
-                               "password": pw, "passwordConfirm": pw, "type": "regular",
+                               "password": temporary, "passwordConfirm": temporary, "type": "regular",
                                "rolesIds": [role_ids[r] for r in acct["roles"]],
                                "teamsIds": [team_ids[t] for t in acct["teams"]]})
-        passwords[acct["kind"]] = pw
+        # CRM-ACC-001C: a new account may only set itself up (authenticator, own password) until it has; the
+        # account then holds the password and the authenticator secret together.
+        own, secret = account_setup.onboard(client.base_url, acct["userName"], temporary)
+        core.note_secret(temporary, own, secret)
+        passwords[acct["kind"]] = crm_api.ToolSecret(own, secret)
     return passwords
+
+
+def onboard_admin(cfg, admin):
+    """The run's administrator is a human account like any other: it sets itself up (authenticator, own password)
+    before anything else. Returns the client that signs in with its code; cfg holds the account's own credentials
+    from here on (in memory only)."""
+    own, secret = account_setup.onboard(cfg["base_url"], cfg["admin_user"], str(cfg["admin_password"]))
+    core.note_secret(cfg["admin_password"], own, secret)
+    cfg["admin_password"] = crm_api.ToolSecret(own, secret)
+    return crm_api.EspoClient(cfg["base_url"], cfg["admin_user"], cfg["admin_password"])
 
 
 class Recorder:
@@ -99,11 +114,8 @@ class Recorder:
 
 
 def sign_in(page, base, user, password):
-    page.goto(base + "/#", wait_until="load")
-    page.fill("#field-userName", user)
-    page.fill("#field-password", password)
-    page.press("#field-password", "Enter")
-    page.wait_for_selector("#field-userName", state="detached", timeout=60000)
+    """The login form, with the second step's code for an account that holds an authenticator."""
+    journeys.login(page, base, user, password)
 
 
 JOURNEY_STEPS = journeys.JOURNEY_STEPS
@@ -169,7 +181,8 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin, results, st
             page.set_default_timeout(STEP_TIMEOUT_MS)
             rec = Recorder(page, base)
             c = journeys.Ctx(page, base, tag, kind, acct["userName"], admin)
-            c.password = password  # used only by the other-host-name step; never written to evidence
+            c.password = password  # used only by sign-in steps; never written to evidence
+            core.note_secret(str(password), getattr(password, "totp_secret", None))
             try:
                 sign_in(page, base, acct["userName"], password)
                 login_error = None
@@ -180,6 +193,7 @@ def run_journeys(cfg, out, accounts, expectations, passwords, admin, results, st
                 for step in expectations["journeys"][jid]["steps"]:
                     sid = step["id"]
                     state["step"] = (jid, kind, sid)  # F-3: the step in progress, named if the run stops
+                    c.step, c.shot_dir = sid, os.path.join(out, jid, kind)
                     try:  # every step starts from a blank page: no earlier screen, form or error carries over
                         page.goto("about:blank")
                     except Exception:
@@ -258,8 +272,12 @@ def main(argv=None):
         if not early_proof(cfg["base_url"], cfg["proof_url"], cfg["proof_sha256"]):
             raise RuntimeError("target proof failed before sign-in: not this run's stack")
         wait_ready(admin)
+        admin = onboard_admin(cfg, admin)
         passwords = provision(admin, accounts)
         browser = run_journeys(cfg, args.out, accounts, expectations, passwords, admin, results, state)
+        leaked = core.leaks(args.out)
+        if leaked:  # names only, never the value
+            raise RuntimeError(f"a password or secret reached the evidence: {leaked}")
     except Exception as err:
         failure = f"{type(err).__name__}: {str(err)[:300]}"
         if state["step"]:  # F-3: name the step and record it as failed in the results and the evidence
