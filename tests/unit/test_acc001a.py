@@ -97,12 +97,14 @@ class TestTwoUserTypes(unittest.TestCase):
         names = [r["name"] for r in config("config", "access", "roles.json")["roles"]]
         self.assertEqual(names, ["ER User", "ER Import", "ER Reader"])
 
-    def test_er_user_has_no_administration_or_export(self):
+    def test_er_user_has_no_administration_and_exports_deletes_and_reads_history_only_under_audit(self):
+        # CRM-AUDIT supersedes CRM-ACC-001A item 2 for export, history and enquiry deletion; each is audited
+        # (tests/unit/test_audit.py). Administration, user creation and firm deletion stay refused.
         role = config("config", "access", "roles.json")["roles"][0]
-        self.assertEqual(role["exportPermission"], "no")
-        self.assertEqual(role["auditPermission"], "no")
+        self.assertEqual(role["exportPermission"], "yes")
+        self.assertEqual(role["auditPermission"], "yes")
         self.assertEqual(role["data"]["User"]["create"], "no")
-        self.assertEqual(role["data"]["Opportunity"]["delete"], "no")
+        self.assertEqual(role["data"]["Opportunity"]["delete"], "all")
         self.assertEqual(role["data"]["Account"]["delete"], "no")
 
     def test_no_old_role_name_remains_in_configuration(self):
@@ -171,20 +173,21 @@ class TestEnquiryDeletionAndNavigation(unittest.TestCase):
     """CRM-ACC-001A item 2 and item 3: enquiries are never deleted; the Admin group precedes the
     overflow delimiter so it is in the visible part of the left navigation."""
 
-    def test_enquiry_delete_is_refused_by_hook_and_not_offered(self):
+    def test_enquiry_delete_is_audited_by_hook_and_mass_delete_stays_off(self):  # CRM-AUDIT
         import json
         import os
         repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         res = os.path.join(repo, "custom", "Espo", "Custom")
-        with open(os.path.join(res, "Hooks", "Opportunity", "ProtectFromDelete.php")) as f:
+        self.assertFalse(os.path.exists(os.path.join(res, "Hooks", "Opportunity", "ProtectFromDelete.php")))
+        with open(os.path.join(res, "Hooks", "Opportunity", "AuditDelete.php")) as f:
             code = f.read()
         self.assertIn("implements BeforeRemove", code)
-        self.assertIn("throw new Forbidden", code)
+        self.assertIn("KIND_ENQUIRY_DELETED", code)
         self.assertNotRegex(code, r"isAdmin|\$options\s*->")
         meta = os.path.join(res, "Resources", "metadata")
         with open(os.path.join(meta, "clientDefs", "Opportunity.json")) as f:
             client = json.load(f)
-        self.assertIs(client["removeDisabled"], True)
+        self.assertIs(client["removeDisabled"], False)  # CRM-AUDIT: the delete control is offered
         self.assertIs(client["massRemoveDisabled"], True)
         with open(os.path.join(meta, "recordDefs", "Opportunity.json")) as f:
             self.assertEqual(json.load(f)["massActions"]["delete"], {"disabled": True})
@@ -204,8 +207,8 @@ class TestBulkExportOff(unittest.TestCase):
     `exportDisabled` is true, and refuses EVERY account, an administrator included, when
     metadata recordDefs.<Entity>.exportDisabled is true (no admin bypass on that check)."""
 
-    ENTITIES = ("Account", "Contact", "Opportunity", "IdentityAudit", "ServiceType",
-                "Task", "Call", "Meeting", "Email")
+    ENTITIES = ("IdentityAudit", "ServiceType", "Email", "User", "Team", "Document", "DocumentFolder",
+                "BusinessAudit", "SecurityEvent")  # CRM-AUDIT: the business records are exportable (audited)
 
     def test_every_business_entity_is_export_disabled_for_every_account(self):
         for scope in self.ENTITIES:
@@ -214,7 +217,7 @@ class TestBulkExportOff(unittest.TestCase):
 
     def test_the_setting_is_part_of_the_release_settings(self):
         found = {s["name"]: s["value"] for s in config("config", "release-settings.json")["settings"]}
-        self.assertIs(found.get("exportDisabled"), True)
+        self.assertIs(found.get("exportDisabled"), False)  # CRM-AUDIT: the user type exports; every export is audited
 
     def test_removing_the_setting_from_the_release_file_is_refused(self):
         import sys
@@ -227,14 +230,14 @@ class TestBulkExportOff(unittest.TestCase):
         doc = config("config", "release-settings.json")
         for s in doc["settings"]:
             if s["name"] == "exportDisabled":
-                s["value"] = False
+                s["value"] = True  # CRM-AUDIT: now the relaxed value is the old one; export must stay on
         with self.assertRaises(release_settings.SettingsError):
             release_settings.validate(doc)
 
-    def test_the_user_role_has_no_export_permission(self):
-        roles = config("config", "access", "roles.json")
-        text = json.dumps(roles)
-        self.assertNotIn('"exportPermission": "yes"', text)
+    def test_only_the_user_role_has_export_permission(self):  # CRM-AUDIT
+        roles = {r["name"]: r for r in config("config", "access", "roles.json")["roles"]}
+        self.assertEqual({n: r["exportPermission"] for n, r in roles.items()},
+                         {"ER User": "yes", "ER Import": "no", "ER Reader": "no"})
 
 
 class TestOtherHostName(unittest.TestCase):

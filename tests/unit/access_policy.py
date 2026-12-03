@@ -38,6 +38,7 @@ ACL_ENTITY_SCOPES = [
     "TargetListCategory", "Task", "Team", "Template", "User",
     "ServiceType",  # added by CRM-004 (custom reference entity)
     "IdentityAudit",  # added by CRM-IDINT-001 (custom entity; written by the server only)
+    "BusinessAudit",  # added by CRM-AUDIT (export, enquiry delete and restore audit; written by the server only)
 ]
 ACL_BOOLEAN_SCOPES = [
     "Activities", "Calendar", "EmailAccountScope", "ExternalAccount", "GlobalStream", "Import",
@@ -50,7 +51,7 @@ UNUSED_SCOPES = ["Lead", "Campaign", "TargetList", "TargetListCategory", "Knowle
                  "Case"]
 # Reference scopes: read all, never create, edit or delete.
 # CRM-IDINT-001 adds IdentityAudit: every role reads it and nobody changes it (the server writes it).
-READ_ONLY_SCOPES = ["Currency", "Document", "DocumentFolder", "User", "Team", "IdentityAudit"]
+READ_ONLY_SCOPES = ["Currency", "Document", "DocumentFolder", "User", "Team", "IdentityAudit", "BusinessAudit"]
 # CRM-003-F: entity scopes whose ACL is level-based, not the five-action table. Verified
 # by the PL live in espocrm 10.0.12 (scopes.<scope>.aclActionList / aclLevelList): the
 # server refuses (HTTP 400) any other action or level, e.g. Currency read "all".
@@ -121,7 +122,7 @@ _IMPORT_ADMIN_MANAGED = {s: _row("yes", "all", "no") for s in ADMIN_MANAGED_SCOP
 _HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED)
 EXPECTED_DATA = {
     USER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                "Opportunity": _row("yes", "all", "no"), "Email": _row("yes", "no", "no")},
+                "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "no", "no")},  # CRM-AUDIT: enquiry delete is audited
                **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
     IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, **_FIXED, **IMPORT_BOOLEAN,
                   **_IMPORT_ADMIN_MANAGED),
@@ -287,15 +288,18 @@ def rule_user_edits_all_opportunity(doc):
 
 
 def rule_user_cannot_delete_opportunity(doc):
-    """CRM-ACC-001A item 2: no deletion of enquiries by either user type."""
+    """CRM-AUDIT (supersedes CRM-ACC-001A item 2): the user type may delete enquiries because every deletion and
+    restoration stores its audit record first (Hooks/Opportunity/AuditDelete.php, Classes/Audit/EnquiryRestorer.php).
+    The rule keeps its name: it now requires 'all', so a role that silently lost the right fails the policy."""
     level = _data(doc, USER).get("Opportunity", {}).get("delete")
-    return [] if level == "no" else [f"{USER}: Opportunity delete is {level!r}, expected 'no'"]
+    return [] if level == "all" else [f"{USER}: Opportunity delete is {level!r}, expected 'all'"]
 
 
 def rule_user_is_not_an_administrator_in_disguise(doc):
-    """CRM-ACC-001A item 2: no export, no audit reading; mass update and followers as specified."""
+    """CRM-ACC-001A item 2, superseded by CRM-AUDIT: export and change-history reading are on (both are audited or
+    read-only); mass update and followers as specified."""
     role = _roles(doc).get(USER) or {}
-    want = {"exportPermission": "no", "auditPermission": "no", "massUpdatePermission": "yes",
+    want = {"exportPermission": "yes", "auditPermission": "yes", "massUpdatePermission": "yes",
             "followerManagementPermission": "all", "userPermission": "all", "portalPermission": "no",
             "dataPrivacyPermission": "no", "groupEmailAccountPermission": "no"}
     return [f"{USER}: {k} is {role.get(k)!r}, expected {v!r}" for k, v in want.items() if role.get(k) != v]

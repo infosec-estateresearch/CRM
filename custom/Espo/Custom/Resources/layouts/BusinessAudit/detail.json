@@ -1,0 +1,43 @@
+[
+    {
+        "label": "Business audit record",
+        "rows": [
+            [
+                {
+                    "name": "occurredAt"
+                },
+                {
+                    "name": "kind"
+                }
+            ],
+            [
+                {
+                    "name": "actorName"
+                },
+                {
+                    "name": "entityType"
+                }
+            ],
+            [
+                {
+                    "name": "recordName"
+                },
+                {
+                    "name": "rowCount"
+                }
+            ],
+            [
+                {
+                    "name": "recordId"
+                },
+                false
+            ],
+            [
+                {
+                    "name": "detail",
+                    "fullWidth": true
+                }
+            ]
+        ]
+    }
+]

@@ -149,9 +149,11 @@ class TestRoles(unittest.TestCase):
             for scope in ("Account", "Contact"):
                 self.assertEqual(role["data"][scope]["delete"], "no", f"{name} {scope}")
 
-    def test_the_user_deletes_activities_but_never_enquiries(self):
+    def test_the_user_deletes_activities_and_audited_enquiries_but_never_firms_or_contacts(self):
         data = roles()["ER User"]["data"]
-        self.assertEqual(data["Opportunity"]["delete"], "no")
+        self.assertEqual(data["Opportunity"]["delete"], "all")  # CRM-AUDIT: every deletion stores its audit record first
+        self.assertEqual(data["Account"]["delete"], "no")
+        self.assertEqual(data["Contact"]["delete"], "no")
         for scope in ("Call", "Meeting", "Task"):
             self.assertEqual(data[scope]["delete"], "all")
 
@@ -359,8 +361,14 @@ class TestIdentityPhp(unittest.TestCase):
             self.assertEqual(self.outcome(name), "Forbidden", name)
         self.assertEqual(self.result["remove_Account_rows_left"], "1")
         self.assertEqual(self.result["remove_Contact_rows_left"], "1")
-        # CRM-ACC-001A item 2: an enquiry is not an identity record, but no enquiry is deleted either
-        self.assertEqual(self.outcome("remove.Opportunity_is_not_an_identity_record"), "Forbidden")
+        # CRM-AUDIT supersedes CRM-ACC-001A item 2: an enquiry is not an identity record; it is deleted with its
+        # business audit record, and refused when that record cannot be stored (also for an administrator).
+        self.assertEqual(self.outcome("remove.Opportunity_is_not_an_identity_record"), "ok")
+        self.assertEqual(self.outcome("remove.Opportunity_admin"), "ok")
+        for name in ("remove.Opportunity_audit_unwritable", "remove.Opportunity_audit_lies_on_read_back"):
+            self.assertEqual(self.outcome(name), "Forbidden", name)
+        self.assertEqual(self.result["remove_Opportunity_rows_left_unwritable"], "1")
+        self.assertEqual(self.result["remove_Opportunity_rows_left_lying"], "1")
 
     def test_creation_works_for_every_account_and_a_supplied_identifier_is_never_used(self):
         # P4: the platform has assigned the identifier before the before-save hook runs; creating must work.
@@ -698,7 +706,7 @@ class TestReleaseSettings(unittest.TestCase):
         self.assertEqual(found["adminExtensionUpload"], ("bool", False))
         self.assertEqual(found["authAnotherUserDisabled"], ("bool", True))
         self.assertEqual(found["adminPanelIframeDisabled"], ("bool", True))
-        self.assertEqual(found["exportDisabled"], ("bool", True))
+        self.assertEqual(found["exportDisabled"], ("bool", False))  # CRM-AUDIT: export is audited and on
 
     def test_a_relaxed_or_malformed_file_is_refused(self):
         good = load(REPO, "config", "release-settings.json")
@@ -771,7 +779,7 @@ exit 0
 RELEASE_READ_BACK = {
     "cleanupDeletedRecords": "false", "cleanupAudit": "false", "cleanupActionHistoryPeriod": "'6 months'",
     "cleanupAuthLogPeriod": "'13 months'", "adminExtensionUpload": "false", "authAnotherUserDisabled": "true",
-    "adminPanelIframeDisabled": "true", "exportDisabled": "true",
+    "adminPanelIframeDisabled": "true", "exportDisabled": "false",
     # CRM-ACC-001C: passwords, recovery and the second factor
     "passwordStrengthLength": "14", "passwordStrengthLetterCount": "1", "passwordStrengthNumberCount": "1",
     "passwordStrengthBothCases": "true", "passwordGenerateLength": "16", "passwordRecoveryDisabled": "true",
@@ -838,7 +846,7 @@ class TestApplyReleaseSettings(tb.ShellEnv):
                                 "adminExtensionUpload false --type=bool",
                                 "authAnotherUserDisabled true --type=bool",
                                 "adminPanelIframeDisabled true --type=bool",
-                                "exportDisabled true --type=bool",
+                                "exportDisabled false --type=bool",
                                 "passwordStrengthLength 14 --type=int", "passwordStrengthLetterCount 1 --type=int",
                                 "passwordStrengthNumberCount 1 --type=int",
                                 "passwordStrengthBothCases true --type=bool", "passwordGenerateLength 16 --type=int",
@@ -858,7 +866,7 @@ class TestApplyReleaseSettings(tb.ShellEnv):
                             ("adminExtensionUpload", "true"), ("adminExtensionUpload", "'false'"),
                             ("adminExtensionUpload", None), ("authAnotherUserDisabled", "false"),
                             ("adminPanelIframeDisabled", "NULL"), ("adminPanelIframeDisabled", None),
-                            ("exportDisabled", "false")):
+                            ("exportDisabled", "true")):
             with self.subTest(setting=name, read_back=wrong):
                 self.store_wrong(name, wrong)
                 res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")

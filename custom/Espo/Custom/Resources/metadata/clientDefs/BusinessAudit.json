@@ -1,0 +1,8 @@
+{
+    "controller": "controllers/record",
+    "iconClass": "fas fa-clipboard-list",
+    "editDisabled": true,
+    "removeDisabled": true,
+    "massRemoveDisabled": true,
+    "createDisabled": true
+}

@@ -35,8 +35,9 @@ REQUIRED = {
     "adminExtensionUpload": ("bool", False),
     "authAnotherUserDisabled": ("bool", True),
     "adminPanelIframeDisabled": ("bool", True),
-    # Item 2: bulk export off for users (Tools/Export/Service.php; an administrator bypasses this setting).
-    "exportDisabled": ("bool", True),
+    # CRM-AUDIT: bulk export is on for ER User (role exportPermission) because every export is audited before its file
+    # exists (Classes/Audit/Export); the setting must stay false or no standard user could export (Tools/Export/Service.php).
+    "exportDisabled": ("bool", False),
     # CRM-ACC-001C items 4 to 8: strong passwords, no emailed or link-based password routes, a second factor for
     # every human account, asked for at every sign-in by the platform itself.
     "passwordStrengthLength": ("int", 14),

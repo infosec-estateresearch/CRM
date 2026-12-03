@@ -16,6 +16,6 @@
     "defaultFilterData": {
         "primary": "openEnquiries"
     },
-    "removeDisabled": true,
+    "removeDisabled": false,
     "massRemoveDisabled": true
 }

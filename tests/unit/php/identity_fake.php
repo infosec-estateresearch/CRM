@@ -287,6 +287,11 @@ namespace CrmTest {
             $this->invoker = new GeneralInvoker();
         }
 
+        public function userForTest(): FakeUser
+        {
+            return $this->user;
+        }
+
         public function guard(): \Espo\Custom\Classes\Identity\IdentityGuard
         {
             return new \Espo\Custom\Classes\Identity\IdentityGuard(
@@ -465,6 +470,18 @@ namespace CrmTest {
             return $out;
         }
 
+        /** CRM-AUDIT: the business audit rows as kind:entityType:recordId:rowCount. */
+        public function businessAudits(): array
+        {
+            $out = [];
+
+            foreach ($this->rows['BusinessAudit'] ?? [] as $a) {
+                $out[] = $a['kind'] . '/' . $a['entityType'] . '/' . $a['recordId'] . '/' . ($a['rowCount'] ?? '-');
+            }
+
+            return $out;
+        }
+
         // ---- hooks ----------------------------------------------------------------------------
 
         /** @return list<object> hooks of a scope that have the hook method, ordered like HookManager */
@@ -479,7 +496,7 @@ namespace CrmTest {
             $list = [];
             $dir = $this->customDir . '/Hooks/' . $scope;
 
-            foreach (glob($dir . '/{Identity,Protect}*.php', GLOB_BRACE) ?: [] as $file) {
+            foreach (glob($dir . '/{Identity,Protect,Audit}*.php', GLOB_BRACE) ?: [] as $file) {
                 $class = 'Espo\\Custom\\Hooks\\' . $scope . '\\' . basename($file, '.php');
 
                 if (!class_exists($class) || !method_exists($class, $name)) {
@@ -487,7 +504,11 @@ namespace CrmTest {
                 }
 
                 $constructor = (new \ReflectionClass($class))->getConstructor();
-                $hook = $constructor ? new $class($this->guard()) : new $class();
+                $needs = $constructor?->getParameters()[0]?->getType()?->getName();
+                $hook = !$constructor ? new $class()
+                    : ($needs === 'Espo\\Custom\\Classes\\Audit\\BusinessAuditor'
+                        ? new $class(new \Espo\Custom\Classes\Audit\BusinessAuditor($this, $this->user))
+                        : new $class($this->guard()));
                 $list[] = [$class::$order ?? 9, $hook];
             }
 
@@ -532,7 +553,7 @@ namespace CrmTest {
             /** @var FakeEntity $entity */
             $type = $entity->getEntityType();
 
-            if ($type === 'IdentityAudit') {
+            if ($type === 'IdentityAudit' || $type === 'BusinessAudit') {
                 $this->saveAudit($entity, $options);
 
                 return;
@@ -592,7 +613,9 @@ namespace CrmTest {
 
         private function saveAudit(FakeEntity $audit, array $options): void
         {
-            $this->runHooks('IdentityAudit', 'beforeSave', $audit, $options);
+            $type = $audit->getEntityType();
+
+            $this->runHooks($type, 'beforeSave', $audit, $options);
 
             if ($this->failAudit || ($this->failAuditAfter > 0 && ++$this->auditWrites >= $this->failAuditAfter)) {
                 throw new \RuntimeException('storage unwritable');
@@ -605,10 +628,10 @@ namespace CrmTest {
             $row = $audit->f;
 
             if ($this->lieOnReadBack) {
-                $row['newValue'] = 'x';
+                $row[$type === 'IdentityAudit' ? 'newValue' : 'recordId'] = 'x';
             }
 
-            $this->rows['IdentityAudit'][$audit->getId()] = $row;
+            $this->rows[$type][$audit->getId()] = $row;
             $audit->setAsNotNew();
         }
 

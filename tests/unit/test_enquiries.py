@@ -222,7 +222,7 @@ class TestRepository(unittest.TestCase):
             for name in os.listdir(os.path.join(policy.RES, "metadata", kind)):
                 self.assertIn(name[:-5], {"Account", "Contact", "User", "Opportunity",
                                           "ServiceType", "Call", "Meeting", "Task",
-                                          "Email", "IdentityAudit", "SecurityEvent",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C
+                                          "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT
                                           "Preferences"},  # CRM-ACC-001A item 15 (default only)
                               f"{kind}/{name}")
 

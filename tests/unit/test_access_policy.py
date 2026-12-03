@@ -487,7 +487,7 @@ class TestMetadataConsistency(unittest.TestCase):
         self.assertTrue(set(os.listdir(os.path.join(RES, "layouts"))) <= {
             "User", "Account", "Contact", "Opportunity", "ServiceType",  # CRM-004 adds two
             "Call", "Meeting", "Task",  # CRM-005
-            "IdentityAudit", "SecurityEvent"})  # CRM-IDINT-001; CRM-ACC-001C
+            "IdentityAudit", "SecurityEvent", "BusinessAudit"})  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT
 
     def test_role_field_data_names_real_fields(self):
         defs = dict(self.defs, **{e: load_json(  # CRM-004 Opportunity, CRM-005 activities
@@ -563,9 +563,10 @@ class TestHookFile(unittest.TestCase):
             os.path.join("Email", "ProtectArchivedEmail.php"),
             os.path.join("IdentityAudit", "ProtectIdentityAudit.php"),
             os.path.join("SecurityEvent", "ProtectSecurityEvent.php"),   # CRM-ACC-001C
+            os.path.join("BusinessAudit", "ProtectBusinessAudit.php"),   # CRM-AUDIT
             os.path.join("User", "PasswordEvents.php"),
             os.path.join("UserData", "TwoFactorEvents.php"),
-            os.path.join("Opportunity", "ProtectFromDelete.php"),
+            os.path.join("Opportunity", "AuditDelete.php"),  # CRM-AUDIT replaces ProtectFromDelete
             os.path.join("Opportunity", "RequireLossReason.php"),
             os.path.join("Task", "PreserveSalesforceCompletedDate.php")]))
 

@@ -50,7 +50,7 @@ namespace {
             $r = 'BadRequest';
         }
 
-        echo $name . '=' . $r . '|' . implode(',', $p->audits()) . "\n";
+        echo $name . '=' . $r . '|' . implode(',', $p->audits()) . (($b = $p->businessAudits()) ? '|' . implode(',', $b) : '') . "\n";
     }
 
     function line(string $name, mixed $value): void
@@ -413,7 +413,18 @@ namespace {
     foreach (['Account', 'Contact'] as $type) {
         run("remove.{$type}_record_hook_on_its_own", function ($p) use ($type) { $p->seed($type, 'x1'); $p->recordDelete($type, 'x1', true); }, true);
     }
+    // CRM-AUDIT: an enquiry is deleted with its business audit record (the identity audit has nothing to say).
     run('remove.Opportunity_is_not_an_identity_record', function ($p) { $p->remove($p->seed('Opportunity', 'o1')); });
+    run('remove.Opportunity_audit_unwritable', function ($p) { $e = $p->seed('Opportunity', 'o1'); $p->failAudit = true; try { $p->remove($e); } finally { line('remove_Opportunity_rows_left_unwritable', $p->count('Opportunity')); } });
+    run('remove.Opportunity_audit_lies_on_read_back', function ($p) { $e = $p->seed('Opportunity', 'o1'); $p->lieOnReadBack = true; try { $p->remove($e); } finally { line('remove_Opportunity_rows_left_lying', $p->count('Opportunity')); } });
+    run('remove.Opportunity_admin', function ($p) { $p->remove($p->seed('Opportunity', 'o1')); }, true);
+    run('businessaudit.create_without_option', fn($p) => $p->save(newOf('BusinessAudit')));
+    run('businessaudit.create_with_option', fn($p) => $p->save(newOf('BusinessAudit', ['kind' => 'exportCompleted', 'entityType' => 'Account', 'recordId' => '', 'rowCount' => 1, 'actorId' => 'u1']), ['businessAuditWrite' => true]));
+    run('businessaudit.create_with_wrong_option_value', fn($p) => $p->save(newOf('BusinessAudit'), ['businessAuditWrite' => 'yes']));
+    run('businessaudit.edit', function ($p) { $a = new FakeEntity('BusinessAudit', false); $a->set(['id' => 'b1']); $p->save($a, ['businessAuditWrite' => true]); });
+    run('businessaudit.edit_admin', function ($p) { $a = new FakeEntity('BusinessAudit', false); $a->set(['id' => 'b1']); $p->save($a); }, true);
+    run('businessaudit.delete', fn($p) => $p->remove((new FakeEntity('BusinessAudit', false))->set(['id' => 'b1'])));
+    run('businessaudit.delete_admin', fn($p) => $p->remove((new FakeEntity('BusinessAudit', false))->set(['id' => 'b1'])), true);
 
     // ---- the audit records are protected ----
     run('audit.create_without_option', fn($p) => $p->save(newOf('IdentityAudit')));
