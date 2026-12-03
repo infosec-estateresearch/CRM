@@ -357,7 +357,7 @@ class TestNoSecretsInLogs(unittest.TestCase):
         CREATED_USERS.append(made["id"])
         stack = STACK
         texts = {}
-        logs = docker("exec", f"{stack}-crm-app-1", "sh", "-c", "cat /var/www/html/data/logs/* 2>/dev/null")
+        logs = docker("exec", f"{stack}-crm-app-1", "sh", "-c", "find /var/www/html/data/logs -type f -exec cat {} + 2>/dev/null")  # also the event files (CRM-AUDIT-EV)
         self.assertEqual(logs.returncode, 0)
         texts["application log files"] = logs.stdout
         for service in ("crm-app", "crm-daemon", "crm-db"):
