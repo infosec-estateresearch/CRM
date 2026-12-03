@@ -20,6 +20,7 @@ What it proves (the criteria of CRM-AUDIT):
   stay administrator-only.
 """
 
+import base64
 import contextlib
 import datetime
 import os
@@ -28,6 +29,8 @@ import subprocess
 import sys
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
@@ -45,6 +48,7 @@ USER = None
 USER_ID = None
 FIRMS = []
 CREATED_USERS = []
+SECRETS = []   # (what it is, value): values that must never appear in a log, the audit or the database text
 
 
 def docker(*args):
@@ -109,11 +113,13 @@ def setUpModule():
         raise AssertionError("the ER User role is not provisioned (scripts/provision_access.py)")
     name = "acc-audit-" + secrets.token_hex(4)
     temporary = account_setup.strong_password()
+    SECRETS.append(("temporary password", temporary))
     record = ADMIN.create("User", {"userName": name, "password": temporary, "passwordConfirm": temporary,
                                    "type": "regular", "lastName": "Audit", "isActive": True,
                                    "rolesIds": [roles[0]["id"]]})
     CREATED_USERS.append(record["id"])
     own, secret = account_setup.onboard(BASE, name, temporary)
+    SECRETS.extend([("own password", own), ("authenticator secret", secret)])
     USER = crm_api.EspoClient(BASE, name, own, totp_secret=secret)
     USER_ID = record["id"]
     firms = ADMIN.call("GET", "Account", params={"maxSize": 4, "select": "name", "orderBy": "createdAt"})["list"]
@@ -323,6 +329,55 @@ class TestAuditRecordsAreProtected(unittest.TestCase):
         self.assertEqual(USER.call("GET", "BusinessAudit", params={"maxSize": 1})["total"] >= 1, True)
         for row in audit_rows(actor=actor):
             self.assertEqual(row["actorName"], actor)
+
+
+def attempt_sign_in(name, credential):
+    """A sign-in that fails (the credential is wrong): the HTTP status."""
+    token = base64.b64encode(f"{name}:{credential}".encode()).decode()
+    request = urllib.request.Request(BASE.rstrip("/") + "/api/v1/App/user", headers={"Espo-Authorization": token})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+class TestNoSecretsInLogs(unittest.TestCase):
+    """A2: after wrong sign-ins and account creation, none of the secrets the run held is in a log or in the database
+    text, except the authenticator secret in the platform's own user_data table (it must be stored to check codes)."""
+
+    def test_secrets_are_in_no_log_and_not_in_the_database_text(self):
+        canary = account_setup.strong_password()
+        SECRETS.append(("canary password", canary))
+        self.assertIn(attempt_sign_in("nobody-" + secrets.token_hex(3), canary), (401, 403))
+        self.assertIn(attempt_sign_in(actor_name(USER), canary), (401, 403))
+        made = ADMIN.create("User", {"userName": "acc-audit-" + secrets.token_hex(4), "password": canary,
+                                     "passwordConfirm": canary, "type": "regular", "lastName": "Canary",
+                                     "isActive": True})
+        CREATED_USERS.append(made["id"])
+        stack = STACK
+        texts = {}
+        logs = docker("exec", f"{stack}-crm-app-1", "sh", "-c", "cat /var/www/html/data/logs/* 2>/dev/null")
+        self.assertEqual(logs.returncode, 0)
+        texts["application log files"] = logs.stdout
+        for service in ("crm-app", "crm-daemon", "crm-db"):
+            out = docker("logs", f"{stack}-{service}-1")
+            texts[f"{service} container log"] = out.stdout + out.stderr
+        dump = docker("exec", f"{stack}-crm-db-1", "sh", "-c",
+                      'mariadb-dump --skip-extended-insert -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"')
+        self.assertEqual(dump.returncode, 0, "the database could not be dumped")
+        texts["database text"] = dump.stdout
+        for where, text in texts.items():
+            self.assertTrue(len(text) > 0 or where.startswith("crm-daemon"), f"{where} was empty: nothing was scanned")
+            for label, value in SECRETS:
+                with self.subTest(where=where, secret=label):
+                    found = [line.split("`")[1] if "`" in line else "?" for line in text.splitlines() if value in line]
+                    # The one known platform property: the authenticator secret must be stored to check codes, in the
+                    # platform's own user_data table and nowhere else (never in a log, the audit or any other table).
+                    allowed = ["user_data"] if (label == "authenticator secret" and where == "database text") else []
+                    self.assertEqual(sorted(set(found)), allowed,
+                                     f"the {label} appears in the {where} (table or line: {found[:3]})")
+        self.assertGreaterEqual(len(SECRETS), 4)
 
 
 class TestHistoryAndLogAccess(unittest.TestCase):
