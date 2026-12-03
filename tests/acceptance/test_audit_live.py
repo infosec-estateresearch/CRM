@@ -284,7 +284,9 @@ class TestEnquiryDeleteAndRestore(unittest.TestCase):
 
     def test_mass_delete_and_merge_and_firm_or_contact_deletion_stay_refused(self):
         enquiry = mk_enquiry(USER)
-        for path, data in (("MassAction", {"entityType": "Opportunity", "action": "delete", "ids": [enquiry]}),
+        # The platform's mass-action body: {entityType, action, params: {ids}}. A 400 would mean the request was
+        # malformed, not that the control held, so only a refusal counts.
+        for path, data in (("MassAction", {"entityType": "Opportunity", "action": "delete", "params": {"ids": [enquiry]}}),
                            ("Opportunity/action/massDelete", {"ids": [enquiry]})):
             self.assertIn(status(lambda: USER.call("POST", path, data=data)), (403, 404))
         self.assertEqual(USER.call("GET", f"Opportunity/{enquiry}")["id"], enquiry)
@@ -303,10 +305,17 @@ class TestAuditRecordsAreProtected(unittest.TestCase):
             with self.subTest(who=who):
                 self.assertEqual(status(lambda: client.call("PUT", f"BusinessAudit/{record}", data={"rowCount": 99})), 403)
                 self.assertEqual(status(lambda: client.call("DELETE", f"BusinessAudit/{record}")), 403)
-                self.assertEqual(status(lambda: client.call("POST", "BusinessAudit", data={
-                    "kind": "exportCompleted", "entityType": "Account", "rowCount": 1})), 403)
-                self.assertIn(status(lambda: client.call("POST", "MassAction", data={
-                    "entityType": "BusinessAudit", "action": "delete", "ids": [record]})), (403, 404))
+                # A complete, well-formed record (so only the control can refuse it), made by hand.
+                forged = {"name": "forged", "kind": "exportCompleted", "entityType": "Account", "rowCount": 1,
+                          "actorId": USER_ID, "actorName": "forged", "recordId": "x", "recordName": "x",
+                          "occurredAt": "2026-01-01 00:00:00", "detail": "forged"}
+                self.assertEqual(status(lambda: client.call("POST", "BusinessAudit", data=forged)), 403)
+                self.assertEqual(status(lambda: client.call("POST", "MassAction", data={
+                    "entityType": "BusinessAudit", "action": "delete", "params": {"ids": [record]}})), 403)
+                self.assertEqual(status(lambda: client.call("POST", "MassAction", data={
+                    "entityType": "BusinessAudit", "action": "update", "params": {"ids": [record]},
+                    "data": {"rowCount": 99}})), 403)
+        self.assertEqual([r for r in audit_rows(actor="forged")], [], "a forged record was stored")
         self.assertEqual(ADMIN.call("GET", f"BusinessAudit/{record}"), before)
 
     def test_both_user_types_read_them_and_the_actor_is_the_signed_in_account(self):
