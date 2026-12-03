@@ -39,7 +39,7 @@ The stage, quoted fee, assigned user, close date, loss reason and service type a
 
 **Access** (`config/access/roles.json`, CRM-003):
 - `ER User` (and administrators) edit all enquiries (CRM-ACC-001A).
-- No role deletes enquiries through the product until CRM-AUDIT-001.
+- `ER User` and administrators soft-delete and restore enquiries (CRM-AUDIT), one audit record each, refused when the record cannot be stored; mass delete stays off. A deleted enquiry is found from its business audit record, where **Restore enquiry** puts it back (`docs/LOGGING.md`). Firms and contacts are never deleted.
 
 ## Fields
 

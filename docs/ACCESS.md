@@ -26,7 +26,7 @@ Levels follow EspoCRM's role table. `create` is yes or no; `read`, `edit`, `dele
 
 | Role | Account (firm) | Contact | Opportunity (enquiry) | Call, Meeting, Task | Email | Other scopes |
 |---|---|---|---|---|---|---|
-| `ER User` | create; read all; edit all; **delete no** | create; read all; edit all; delete no | create; read all; edit all; **delete no** (no enquiry is deleted through the product until CRM-AUDIT-001) | create; read all; edit all; delete all (soft delete with history) | create; read all; **edit no**; delete no | see §2.1 |
+| `ER User` | create; read all; edit all; **delete no** | create; read all; edit all; delete no | create; read all; edit all; **delete all** (audited soft delete; restore from the audit record, CRM-AUDIT) | create; read all; edit all; delete all (soft delete with history) | create; read all; **edit no**; delete no | see §2.1 |
 | `ER Import` (API only) | create; read all; edit all; delete no | the same | the same | the same | the same | see §2.1 |
 | `ER Reader` (API only, CRM-ACC-001B) | read all; create, edit and delete no | the same | the same | the same | the same | read only; every permission `no`, no export, no mass update |
 
