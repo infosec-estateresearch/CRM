@@ -450,6 +450,8 @@ def j4_switch_primary_firm(c):
     item = f".field[data-name=accounts] .list-group-item[data-id='{f['firm2']['id']}']"
     c.page.click(f"{item} .dropdown-toggle", timeout=STEP_MS)
     click_visible(c.page, f"{item} [data-action=setPrimary]")
+    c.page.locator(".dialog-confirm:visible button[data-name=confirm]").first.click(timeout=STEP_MS)  # CRM-UX-001
+    settle(c)
     observed, _ = save(c, "Contact", f["contact"]["id"])
     return observed, "Contact", f["contact"]["id"], {"accountId": f["firm2"]["id"]} if observed == "performed" else None
 
@@ -498,19 +500,18 @@ def j4_branch_parent_screen(c):
 
 
 def j4_branches_panel(c):
-    """Base behaviour: the firm screen has no branches related panel (unmet against J4 'see them on
-    the related panels'). Positive check: the Account tab loaded and shows no branches panel."""
+    """CRM-UX-001: the firm screen's Account tab shows the branches panel with the firm's branch, and offers neither
+    Select nor Unlink nor Remove (the server always refuses those)."""
     fixtures(c)
     f = c.fx
     put(c, "Account", f["branch"]["id"], {"parentId": f["firm"]["id"]})
     if account_tab(c, f["firm"]["id"]) == "denied":
         return "not offered", "Account", f["firm"]["id"], None
-    for panel in ("contacts", "opportunities", "documents"):
-        c.page.wait_for_selector(f".panel[data-name={panel}]", timeout=STEP_MS)
-    settle(c)
-    if c.page.locator(".panel[data-name=branches]").count():
-        return "performed", "Account", f["firm"]["id"], {"id": f["firm"]["id"]}
-    return "not offered", "Account", f["firm"]["id"], {"id": f["firm"]["id"]}
+    c.page.wait_for_selector(panel_row("branches", f["branch"]["id"]), timeout=STEP_MS)
+    for action in ("selectRelated", "unlinkRelated", "removeRelated"):
+        if c.page.locator(f".panel[data-name=branches] [data-action={action}]").count():
+            raise RuntimeError(f"the branches panel offers {action}")
+    return "performed", "Account", f["firm"]["id"], {"id": f["firm"]["id"]}
 
 
 # --- J5 identity integrity -----------------------------------------------------------
@@ -1647,6 +1648,354 @@ def j10_graph_and_panels_preserved(c):
     return "performed", "Account", head["id"], None
 
 
+# --- J11 contact and firm workflow (CRM-UX-001) -------------------------------------------------------------------
+
+def ux_firm(c, label, postcode=None, group=None, parent=None, full_name=None):
+    n = full_name or name(c, label)
+    data = {"name": n}
+    if postcode:
+        data["billingAddressPostalCode"] = postcode
+    if group:
+        data["firmGroupId"] = group["id"]
+    if parent:
+        data["parentId"] = parent["id"]
+    return {"id": make_record(c, "Account", data), "name": n}
+
+
+def ux_find(c, entity, field, value):
+    rows = c.admin.call("GET", entity, params={"maxSize": 5, "where[0][type]": "equals", "where[0][attribute]": field,
+                                               "where[0][value]": value})["list"]
+    if len(rows) != 1:
+        raise RuntimeError(f"expected one {entity} with {field}={value}, found {len(rows)}")
+    return rows[0]
+
+
+def ux_modals(c, count):
+    c.page.wait_for_function(f"document.querySelectorAll('.modal-dialog').length === {count}", timeout=STEP_MS)
+
+
+def ux_modal(c):
+    return c.page.locator(".modal-dialog").last
+
+
+def ux_suggestions(c, expected):
+    """The visible suggestions of the open search box, once there are `expected` of them."""
+    deadline = time.time() + STEP_MS / 1000
+    texts = []
+    while time.time() < deadline:
+        texts = [t.inner_text() for t in c.page.locator(".autocomplete-suggestion:visible").all()]
+        if len(texts) == expected:
+            return texts
+        c.page.wait_for_timeout(250)
+    raise RuntimeError(f"expected {expected} suggestions, saw {texts}")
+
+
+def ux_contact_form(c, last):
+    if create_screen(c, "Contact") == "denied":
+        return False
+    c.page.fill("input[data-name=firstName]", "Browser")
+    c.page.fill("input[data-name=lastName]", last)
+    return True
+
+
+def j11_search_existing_firm(c):
+    """New Contact: two firms with the same name are told apart by postcode, branch and group in the search."""
+    g = fg_group(c, "UxGroup")
+    head = ux_firm(c, "UxHead", "AB1 2CD")
+    shared = name(c, "UxSimilar")
+    ux_firm(c, None, "AB1 2CD", parent=head, full_name=shared)
+    b = ux_firm(c, None, "ZZ9 9ZZ", group=g, full_name=shared)
+    last = f"BRSearch{c.tag}{slug(c)}"
+    if not ux_contact_form(c, last):
+        return "not offered", "Contact", None, None
+    p = c.page
+    p.fill(".field[data-name=accounts] input.main-element", shared)
+    texts = ux_suggestions(c, 2)
+    plain = [t for t in texts if "AB1 2CD" in t]
+    grouped = [t for t in texts if "ZZ9 9ZZ" in t]
+    if len(plain) != 1 or len(grouped) != 1 or f"Branch of {head['name']}" not in plain[0] or "No group" not in plain[0] \
+            or "Not a branch" not in grouped[0] or f"Group: {g['name']}" not in grouped[0]:
+        raise RuntimeError(f"the firm search does not tell similarly named firms apart: {texts}")
+    p.locator(".autocomplete-suggestion:visible").filter(has_text="ZZ9 9ZZ").first.click(timeout=STEP_MS)
+    p.wait_for_selector(f".field[data-name=accounts] .list-group-item[data-id='{b['id']}']", timeout=STEP_MS)
+    observed, rid = save(c, "Contact")
+    if observed == "performed" and c.admin.call("GET", f"Contact/{rid}").get("groupId") != g["id"]:
+        raise RuntimeError("the contact did not show the group of the firm chosen from the search")
+    return observed, "Contact", rid, {"lastName": last, "accountId": b["id"], "accountsIds": [b["id"]]}
+
+
+def ux_new_firm_in_modal(c, label, mode):
+    """New Contact, firm missing: create it in a window over the form (what was typed is kept), choose its group
+    (a new one, an existing one, or none), return to the form with the firm selected, save the contact."""
+    p = c.page
+    last = f"BR{label}{c.tag}{slug(c)}"
+    firm_name = name(c, label + "Firm")
+    existing = fg_group(c, label + "Group") if mode == "existing-group" else None
+    if not ux_contact_form(c, last):
+        return "not offered", "Contact", None, None
+    p.fill(".field[data-name=accounts] input.main-element", firm_name)
+    p.wait_for_timeout(800)
+    p.locator(".field[data-name=accounts] [data-action=createLink]:visible").first.click(timeout=STEP_MS)
+    ux_modals(c, 1)
+    m = ux_modal(c)
+    m.locator("input[data-name=name]").wait_for(timeout=STEP_MS)
+    if m.locator("input[data-name=name]").input_value() != firm_name:
+        raise RuntimeError("the new-firm window did not carry the typed name")
+    m.locator("input[data-name=billingAddressPostalCode]").fill("QQ1 1QQ")
+    group_name = None
+    if mode == "new-group":
+        group_name = name(c, label + "NewGroup")
+        m.locator(".field[data-name=firmGroup] [data-action=createLink]").first.click(timeout=STEP_MS)
+        ux_modals(c, 2)
+        ux_modal(c).locator("input[data-name=name]").fill(group_name)
+        ux_modal(c).locator("button[data-name=save]").click(timeout=STEP_MS)
+        ux_modals(c, 1)
+        if ux_modal(c).locator("input[data-name=firmGroupName]").input_value() != group_name:
+            raise RuntimeError("the new group was not selected in the firm window")
+    elif mode == "existing-group":
+        group_name = existing["name"]
+        choose(p, ".modal-dialog .field[data-name=firmGroup]", group_name)
+    ux_modal(c).locator("button[data-name=save]").click(timeout=STEP_MS)
+    ux_modals(c, 0)
+    if p.locator("input[data-name=lastName]").input_value() != last:
+        raise RuntimeError("creating the firm lost what was already entered on the contact")
+    p.wait_for_selector(f".field[data-name=accounts] .list-group-item:has-text('{firm_name}')", timeout=STEP_MS)
+    observed, rid = save(c, "Contact")
+    firm = ux_find(c, "Account", "name", firm_name)
+    if firm.get("firmGroupName") != group_name or firm.get("billingAddressPostalCode") != "QQ1 1QQ":
+        raise RuntimeError("the firm made in the window has the wrong group or postcode")
+    if mode == "existing-group" and firm.get("firmGroupId") != existing["id"]:
+        raise RuntimeError("the firm was not put in the chosen group")
+    return observed, "Contact", rid, {"lastName": last, "accountId": firm["id"], "accountsIds": [firm["id"]]}
+
+
+def j11_new_firm_new_group(c):
+    return ux_new_firm_in_modal(c, "UxA", "new-group")
+
+
+def j11_new_firm_existing_group(c):
+    return ux_new_firm_in_modal(c, "UxB", "existing-group")
+
+
+def j11_new_firm_independent(c):
+    return ux_new_firm_in_modal(c, "UxC", "independent")
+
+
+def j11_duplicate_firm_in_modal(c):
+    """A firm that would duplicate another (same name and postcode) is offered the platform's duplicate check, and
+    nothing is created until it is confirmed."""
+    existing = ux_firm(c, "UxDup", "DU1 1UP")
+    last = f"BRDup{c.tag}{slug(c)}"
+    if not ux_contact_form(c, last):
+        return "not offered", "Contact", None, None
+    p = c.page
+    p.fill(".field[data-name=accounts] input.main-element", existing["name"])
+    p.wait_for_timeout(800)
+    p.locator(".field[data-name=accounts] [data-action=createLink]:visible").first.click(timeout=STEP_MS)
+    ux_modals(c, 1)
+    ux_modal(c).locator("input[data-name=billingAddressPostalCode]").fill("DU1 1UP")
+    ux_modal(c).locator("button[data-name=save]").click(timeout=STEP_MS)
+    ux_modals(c, 2)
+    try:
+        p.get_by_text("might already exist").first.wait_for(state="visible", timeout=STEP_MS)
+    except Exception:
+        return "timeout", "Contact", None, None
+    ux_modal(c).locator("button[data-name=cancel]").click(timeout=STEP_MS)
+    ux_modals(c, 1)
+    ux_modal(c).locator("button[data-name=cancel]").click(timeout=STEP_MS)
+    ux_modals(c, 0)
+    if len(c.admin.call("GET", "Account", params={"maxSize": 5, "where[0][type]": "equals", "where[0][attribute]": "name",
+                                                  "where[0][value]": existing["name"]})["list"]) != 1:
+        raise RuntimeError("a duplicate firm was created without being confirmed")
+    return "refused", "Contact", None, None
+
+
+def j11_contact_from_firm_page(c):
+    """A contact created from its firm's page belongs to that firm (the same FirmID), as before."""
+    firm = ux_firm(c, "UxFromFirm", "FR1 1FR")
+    last = f"BRFromFirm{c.tag}{slug(c)}"
+    if account_tab(c, firm["id"]) == "denied":
+        return "not offered", "Contact", None, None
+    p = c.page
+    p.wait_for_selector(".panel[data-name=contacts]", timeout=STEP_MS)
+    p.locator(".panel[data-name=contacts] [data-action=createRelated]:visible").first.click(timeout=STEP_MS)
+    ux_modals(c, 1)
+    ux_modal(c).locator("input[data-name=lastName]").fill(last)
+    ux_modal(c).locator("button[data-name=save]").click(timeout=STEP_MS)
+    ux_modals(c, 0)
+    contact = ux_find(c, "Contact", "lastName", last)
+    p.wait_for_selector(panel_row("contacts", contact["id"]), timeout=STEP_MS)
+    return "performed", "Contact", contact["id"], {"accountId": firm["id"], "accountsIds": [firm["id"]]}
+
+
+def ux_edit_contact(c, contact_id):
+    return open_screen(c, f"Contact/edit/{contact_id}", "button[data-action=save]")
+
+
+def ux_confirm_text(c):
+    d = c.page.locator(".dialog-confirm:visible").first
+    d.wait_for(state="visible", timeout=STEP_MS)
+    return d.inner_text()
+
+
+def j11_confirm_primary_replacement(c):
+    """The primary firm of a contact is replaced only after a confirmation that names the firms: by Set Primary
+    (cancel keeps it, confirm replaces it) and by removing the primary firm while another remains."""
+    f1, f2 = ux_firm(c, "UxPrimA"), ux_firm(c, "UxPrimB")
+    last = f"BRPrimary{c.tag}{slug(c)}"
+    cid = make_record(c, "Contact", {"firstName": "Browser", "lastName": last, "accountsIds": [f1["id"], f2["id"]],
+                                     "accountId": f1["id"]})
+    p = c.page
+    item2 = f".field[data-name=accounts] .list-group-item[data-id='{f2['id']}']"
+    if ux_edit_contact(c, cid) == "denied":
+        return "not offered", "Contact", cid, None
+    p.click(f"{item2} .dropdown-toggle", timeout=STEP_MS)
+    click_visible(p, f"{item2} [data-action=setPrimary]")
+    text = ux_confirm_text(c)
+    if f1["name"] not in text or f2["name"] not in text:
+        raise RuntimeError(f"the confirmation does not name both firms: {text}")
+    p.locator(".dialog-confirm:visible button[data-name=cancel]").first.click(timeout=STEP_MS)
+    settle(c)
+    p.click(f"{item2} .dropdown-toggle", timeout=STEP_MS)
+    if p.locator(f"{item2} li.set-primary-list-item.hidden").count():
+        raise RuntimeError("cancelling the confirmation still changed the primary firm")
+    click_visible(p, f"{item2} [data-action=setPrimary]")
+    ux_confirm_text(c)
+    p.locator(".dialog-confirm:visible button[data-name=confirm]").first.click(timeout=STEP_MS)
+    settle(c)
+    observed, _ = save(c, "Contact", cid)
+    if observed != "performed" or c.admin.call("GET", f"Contact/{cid}").get("accountId") != f2["id"]:
+        raise RuntimeError("the confirmed replacement of the primary firm was not stored")
+    if ux_edit_contact(c, cid) == "denied":
+        return "not offered", "Contact", cid, None
+    p.click(f"{item2} [data-action=clearLink]", timeout=STEP_MS)
+    text = ux_confirm_text(c)
+    if "Removing it makes" not in text or f1["name"] not in text:
+        raise RuntimeError(f"removing the primary firm was not confirmed with the new primary named: {text}")
+    p.locator(".dialog-confirm:visible button[data-name=confirm]").first.click(timeout=STEP_MS)
+    settle(c)
+    observed, _ = save(c, "Contact", cid)
+    return observed, "Contact", cid, {"accountId": f1["id"], "accountsIds": [f1["id"]]} if observed == "performed" else None
+
+
+def j11_branches_panel_create(c):
+    """The branches panel lists a firm's branches, offers Create (the head office is preset) and offers neither
+    Select nor Unlink nor Remove."""
+    head = ux_firm(c, "UxBrHead", "BR1 1BR")
+    old = ux_firm(c, "UxBrOld", parent=head)
+    n = name(c, "UxBrNew")
+    if account_tab(c, head["id"]) == "denied":
+        return "not offered", "Account", head["id"], None
+    p = c.page
+    panel = ".panel[data-name=branches]"
+    p.wait_for_selector(f"{panel} tr[data-id='{old['id']}']", timeout=STEP_MS)
+    if p.locator(f"{panel} [data-action=selectRelated]").count() or p.locator(f"{panel} [data-action=unlinkRelated]").count() \
+            or p.locator(f"{panel} [data-action=removeRelated]").count():
+        raise RuntimeError("the branches panel offers an action the server always refuses")
+    p.locator(f"{panel} [data-action=createRelated]:visible").first.click(timeout=STEP_MS)
+    ux_modals(c, 1)
+    m = ux_modal(c)
+    if head["name"] not in m.locator(".field[data-name=parent], .cell[data-name=parent]").first.inner_text():
+        raise RuntimeError("the new branch window does not show its head office")
+    m.locator("input[data-name=name]").fill(n)
+    m.locator("input[data-name=billingAddressPostalCode]").fill("BR2 2BR")
+    m.locator("button[data-name=save]").click(timeout=STEP_MS)
+    ux_modals(c, 0)
+    branch = ux_find(c, "Account", "name", n)
+    p.wait_for_selector(f"{panel} tr[data-id='{branch['id']}']", timeout=STEP_MS)
+    return "performed", "Account", branch["id"], {"name": n, "parentId": head["id"]}
+
+
+def j11_two_tabs(c):
+    """The firm screen has two tabs, Overview (the group, the stream) and Account (branches, contacts, enquiries)."""
+    firm = ux_firm(c, "UxTabs")
+    if open_screen(c, f"Account/view/{firm['id']}", ".detail-button-container") == "denied":
+        return "not offered", "Account", firm["id"], None
+    p = c.page
+    p.wait_for_selector(".panel[data-name=groupMembers]", timeout=STEP_MS)
+    labels = [" ".join(t.inner_text().split()) for t in p.locator("button[data-tab]:visible").all()]
+    if labels != ["Overview", "Account"]:
+        raise RuntimeError(f"the firm screen tabs are {labels}")
+    p.locator("button[data-tab]").filter(has_text="Account").first.click(timeout=STEP_MS)
+    settle(c)
+    for panel in ("branches", "contacts", "opportunities", "documents"):
+        p.wait_for_selector(f".panel[data-name={panel}]:visible", timeout=STEP_MS)
+    return "performed", "Account", firm["id"], {"id": firm["id"]}
+
+
+def j11_add_many_to_group(c):
+    """Several firms are added to a group in one go; each is moved by its own guarded request and has its own
+    audit record; a firm from another group is confirmed first."""
+    g, other = fg_group(c, "AddManyGroup"), fg_group(c, "AddManyOther")
+    shared = name(c, "AddMany")
+    a = ux_firm(c, None, "AM1 1AM", full_name=shared)
+    b = ux_firm(c, None, "AM2 2AM", group=other, full_name=shared)
+    d = ux_firm(c, None, "AM3 3AM", full_name=shared)
+    firms = (a, b, d)
+    before = {f["id"]: fg_audits(c, f) for f in firms}
+    if open_screen(c, f"FirmGroup/view/{g['id']}", ".panel[data-name=members]") == "denied":
+        return "not offered", "FirmGroup", g["id"], None
+    p = c.page
+    if not offered(p, ".panel[data-name=members] [data-action=addFirms]"):
+        return "not offered", "FirmGroup", g["id"], None
+    click_visible(p, ".panel[data-name=members] [data-action=addFirms]")
+    p.wait_for_selector(".modal input[data-name=textFilter]", timeout=STEP_MS)
+    settle(c)
+    with p.expect_response(lambda r: r.request.method == "GET" and "textFilter" in r.url, timeout=STEP_MS):
+        p.fill(".modal input[data-name=textFilter]", shared)
+        p.press(".modal input[data-name=textFilter]", "Enter")
+    settle(c)
+    for f in firms:
+        p.locator(f".modal tr[data-id='{f['id']}'] input.record-checkbox").check(timeout=STEP_MS)
+    p.locator(".modal button[data-name=select]").first.click(timeout=STEP_MS)
+    text = ux_confirm_text(c)
+    if "Add 3 firms" not in text or other["name"] not in text or "will be moved" not in text:
+        raise RuntimeError(f"the confirmation does not name the firm that is moved, and its group: {text}")
+    p.locator(".dialog-confirm:visible button[data-name=confirm]").first.click(timeout=STEP_MS)
+    p.get_by_text("3 of 3 firms added").first.wait_for(state="visible", timeout=STEP_MS)
+    for f in firms:
+        if fg_of(c, f) != g["id"]:
+            raise RuntimeError("a chosen firm was not added to the group")
+        if fg_audits(c, f) != before[f["id"]] + 1:
+            raise RuntimeError("a move did not leave exactly one audit record of its own")
+    return "performed", "FirmGroup", g["id"], {"name": g["name"]}
+
+
+def j11_lists_group_column_and_filter(c):
+    """The firm list shows a Group column and can be filtered by group; the contact list shows the group."""
+    g = fg_group(c, "ListGroup")
+    inn = ux_firm(c, "ListIn", group=g)
+    out = ux_firm(c, "ListOut")
+    if not list_open(c, "Account"):
+        return "not offered", "Account", None, None
+    p = c.page
+    headers = [" ".join(h.inner_text().split()) for h in p.locator("table.table th").all()]
+    if "Group" not in headers:
+        raise RuntimeError(f"the firm list has no Group column: {headers}")
+    p.locator(".add-filter-button").first.click(timeout=STEP_MS)
+    p.locator("a[data-action=addFilter][data-name=firmGroup]").first.click(timeout=STEP_MS)
+    p.fill(".filter[data-name=firmGroup] input[data-name=firmGroupName]", g["name"])
+    p.locator(".autocomplete-suggestion:visible").filter(has_text=g["name"]).first.click(timeout=STEP_MS)
+    with p.expect_response(lambda r: r.request.method == "GET" and "where" in r.url, timeout=STEP_MS):
+        p.locator("button[data-action=search]").first.click(timeout=STEP_MS)
+    settle(c)
+    p.wait_for_selector(f"tr[data-id='{inn['id']}']", timeout=STEP_MS)
+    if p.locator(f"tr[data-id='{out['id']}']").count():
+        raise RuntimeError("the group filter listed a firm that is not in the group")
+    contact = make_record(c, "Contact", {"firstName": "Browser", "lastName": f"BRList{c.tag}{slug(c)}",
+                                         "accountsIds": [inn["id"]], "accountId": inn["id"]})
+    if not list_open(c, "Contact"):
+        return "not offered", "Contact", None, None
+    headers = [" ".join(h.inner_text().split()) for h in p.locator("table.table th").all()]
+    if "Group" not in headers:
+        raise RuntimeError(f"the contact list has no Group column: {headers}")
+    list_search(c, f"BRList{c.tag}{slug(c)}")
+    p.wait_for_selector(f"tr[data-id='{contact}']", timeout=STEP_MS)
+    if g["name"] not in p.locator(f"tr[data-id='{contact}']").inner_text():
+        raise RuntimeError("the contact list does not show the group of the contact's primary firm")
+    return "performed", "Account", inn["id"], {"firmGroupId": g["id"]}
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -1682,4 +2031,12 @@ JOURNEY_STEPS = {
             "stale-move-refused": j10_stale_move_refused, "contact-group": j10_contact_group,
             "direct-writes-refused": j10_direct_writes_refused, "group-not-deletable": j10_group_not_deletable,
             "graph-and-panels-preserved": j10_graph_and_panels_preserved},
+    "J11": {"search-existing-firm": j11_search_existing_firm, "new-firm-new-group": j11_new_firm_new_group,
+            "new-firm-existing-group": j11_new_firm_existing_group, "new-firm-independent": j11_new_firm_independent,
+            "duplicate-firm-in-modal": j11_duplicate_firm_in_modal,
+            "contact-from-firm-page": j11_contact_from_firm_page,
+            "confirm-primary-replacement": j11_confirm_primary_replacement,
+            "branches-panel-create": j11_branches_panel_create, "two-tabs": j11_two_tabs,
+            "add-many-to-group": j11_add_many_to_group,
+            "lists-group-column-and-filter": j11_lists_group_column_and_filter},
 }

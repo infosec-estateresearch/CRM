@@ -182,8 +182,8 @@
           "id": "branches-panel",
           "entity": "Account",
           "expect": {
-            "administrator": "not offered",
-            "user": "not offered"
+            "administrator": "performed",
+            "user": "performed"
           },
           "declarations": {}
         }
@@ -776,6 +776,135 @@
         },
         {
           "id": "graph-and-panels-preserved",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J11": {
+      "title": "contact and firm workflow",
+      "steps": [
+        {
+          "id": "search-existing-firm",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-new-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-existing-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-independent",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "duplicate-firm-in-modal",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "refused",
+            "user": "refused"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ],
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "contact-from-firm-page",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "confirm-primary-replacement",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "branches-panel-create",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "two-tabs",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "add-many-to-group",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "lists-group-column-and-filter",
           "entity": "Account",
           "expect": {
             "administrator": "performed",

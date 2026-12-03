@@ -361,7 +361,9 @@ class TestDiffScope(unittest.TestCase):
         # CRM-UX-001 adds the contact's Firms field view.
         self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL,
                                                 "client/custom/src/views/account/panels/group-members.js",
-                                                "client/custom/src/views/contact/fields/accounts.js"]))
+                                                "client/custom/src/views/contact/fields/accounts.js",
+                                                # ... and the group's Members panel (add many firms).
+                                                "client/custom/src/views/firm-group/panels/members.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])
