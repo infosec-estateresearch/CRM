@@ -194,7 +194,7 @@ class TestMetadata(unittest.TestCase):
                      "previousValue", "newValue"):
             self.assertIn(name, fields)
         self.assertEqual(set(fields["relationship"]["options"]),
-                         {"parentFirm", "primaryFirm", "contactFirmLink", "enquiryFirm", "successor", "status"})
+                         {"parentFirm", "primaryFirm", "contactFirmLink", "enquiryFirm", "successor", "status", "firmGroup"})
         policy = read(CUSTOM, "Classes", "Identity", "IdentityPolicy.php")
         for rel in fields["relationship"]["options"]:
             self.assertRegex(policy, rf"= '{rel}';")
@@ -275,7 +275,7 @@ class TestMetadata(unittest.TestCase):
         links = {e: set(load(RES, "metadata", "recordDefs", f"{e}.json")["relationships"])
                  for e in ("Account", "Contact")}
         self.assertEqual(links["Account"], {"branches", "parent", "contacts", "contactsPrimary", "opportunities",
-                                            "successor", "predecessors"})
+                                            "successor", "predecessors", "firmGroup"})
         self.assertEqual(links["Contact"], {"accounts", "account", "successor", "predecessors"})
         audit = load(RES, "metadata", "recordDefs", "IdentityAudit.json")
         self.assertEqual(audit["massActions"], {"delete": {"disabled": True}, "update": {"disabled": True}})
@@ -287,8 +287,11 @@ class TestMetadata(unittest.TestCase):
 
     def test_the_old_merge_controllers_are_gone(self):
         # Merge is refused by recordDefs actions.merge.disabled (Core/Action/ActionFactory), not by a controller.
-        for name in ("Account.php", "Contact.php"):
-            self.assertFalse(os.path.exists(os.path.join(CUSTOM, "Controllers", name)), name)
+        self.assertFalse(os.path.exists(os.path.join(CUSTOM, "Controllers", "Contact.php")))
+        # CRM-FG-001: Account has a controller again, only for the guarded group move; it has no merge action.
+        account = read(CUSTOM, "Controllers", "Account.php")
+        self.assertIn("postActionMoveToGroup", account)
+        self.assertNotRegex(account, r"(?i)merge")
 
     def test_no_identity_php_has_an_administrator_or_service_account_exemption(self):
         files = [os.path.join(r, f) for r, _, fs in os.walk(CUSTOM) for f in fs

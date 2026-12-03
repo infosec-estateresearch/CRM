@@ -8,6 +8,7 @@
             [{"name": "type"}, {"name": "industry"}],
             [{"name": "practiceManagementSystem"}, {"name": "learningPlatformAccess"}],
             [{"name": "identityStatus"}, {"name": "successor"}],
+            [{"name": "firmGroup", "readOnly": true}, false],
             [{"name": "shippingAddress"}, false],
             [{"name": "description", "fullWidth": true}]
         ]

@@ -1,0 +1,17 @@
+{
+    "controller": "controllers/record",
+    "iconClass": "fas fa-object-group",
+    "removeDisabled": true,
+    "massRemoveDisabled": true,
+    "mergeDisabled": true,
+    "massUpdateDisabled": true,
+    "relationshipPanels": {
+        "members": {
+            "layout": "listForGroupMembers",
+            "createDisabled": true,
+            "selectDisabled": true,
+            "removeDisabled": true,
+            "unlinkDisabled": true
+        }
+    }
+}

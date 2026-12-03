@@ -106,6 +106,13 @@
           "delete": "no",
           "stream": "all"
         },
+        "FirmGroup": {
+          "create": "yes",
+          "read": "all",
+          "edit": "all",
+          "delete": "no",
+          "stream": "all"
+        },
         "Campaign": false,
         "TargetList": false,
         "TargetListCategory": false,
@@ -377,6 +384,13 @@
           "stream": "all"
         },
         "BusinessAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
+        "FirmGroup": {
           "create": "no",
           "read": "all",
           "edit": "no",
@@ -655,6 +669,13 @@
           "stream": "all"
         },
         "BusinessAudit": {
+          "create": "no",
+          "read": "all",
+          "edit": "no",
+          "delete": "no",
+          "stream": "all"
+        },
+        "FirmGroup": {
           "create": "no",
           "read": "all",
           "edit": "no",

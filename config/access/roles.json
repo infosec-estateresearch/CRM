@@ -124,6 +124,13 @@
                     "edit": "no",
                     "delete": "no",
                     "stream": "all"
+                },
+                "FirmGroup": {
+                    "create": "yes",
+                    "read": "all",
+                    "edit": "all",
+                    "delete": "no",
+                    "stream": "all"
                 }
             },
             "fieldData": {
@@ -402,6 +409,13 @@
                     "edit": "no",
                     "delete": "no",
                     "stream": "all"
+                },
+                "FirmGroup": {
+                    "create": "no",
+                    "read": "all",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "all"
                 }
             },
             "fieldData": {
@@ -675,6 +689,13 @@
                 "ExternalAccount": false,
                 "EmailAccountScope": false,
                 "BusinessAudit": {
+                    "create": "no",
+                    "read": "all",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "all"
+                },
+                "FirmGroup": {
                     "create": "no",
                     "read": "all",
                     "edit": "no",

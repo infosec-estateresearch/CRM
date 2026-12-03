@@ -1,0 +1,41 @@
+{
+    "actions": {
+        "merge": {
+            "disabled": true
+        }
+    },
+    "massActions": {
+        "delete": {
+            "disabled": true
+        },
+        "update": {
+            "disabled": true
+        }
+    },
+    "beforeCreateHookClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\RecordHooks\\BeforeInput"
+    ],
+    "beforeUpdateHookClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\RecordHooks\\BeforeInput"
+    ],
+    "beforeDeleteHookClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\RecordHooks\\BeforeDelete"
+    ],
+    "beforeLinkHookClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\RecordHooks\\BeforeLink"
+    ],
+    "beforeUnlinkHookClassNameList": [
+        "Espo\\Custom\\Classes\\FirmGroup\\RecordHooks\\BeforeLink"
+    ],
+    "relationships": {
+        "members": {
+            "massLink": false
+        },
+        "successor": {
+            "massLink": false
+        },
+        "predecessors": {
+            "massLink": false
+        }
+    }
+}

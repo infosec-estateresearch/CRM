@@ -2,11 +2,13 @@
     "scopeNames": {
         "Opportunity": "Enquiry",
         "ServiceType": "Service Type",
-        "IdentityAudit": "Identity Audit"
+        "IdentityAudit": "Identity Audit",
+        "FirmGroup": "Firm Group"
     },
     "scopeNamesPlural": {
         "Opportunity": "Enquiries",
         "ServiceType": "Service Types",
-        "IdentityAudit": "Identity Audit"
+        "IdentityAudit": "Identity Audit",
+        "FirmGroup": "Firm Groups"
     }
 }

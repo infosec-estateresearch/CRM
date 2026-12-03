@@ -16,12 +16,27 @@
             "maxLength": 255
         },
         "opportunityRole": {
-            "options": ["", "Business User", "Decision Maker", "Economic Buyer", "Economic Decision Maker", "Evaluator", "Executive Sponsor", "Influencer", "Technical Buyer", "Other"]
+            "options": [
+                "",
+                "Business User",
+                "Decision Maker",
+                "Economic Buyer",
+                "Economic Decision Maker",
+                "Evaluator",
+                "Executive Sponsor",
+                "Influencer",
+                "Technical Buyer",
+                "Other"
+            ]
         },
         "identityStatus": {
             "type": "enum",
             "layoutMassUpdateDisabled": true,
-            "options": ["active", "retired", "superseded"],
+            "options": [
+                "active",
+                "retired",
+                "superseded"
+            ],
             "default": "active",
             "isSorted": false,
             "isCustom": true
@@ -63,6 +78,24 @@
             "isCustom": true,
             "layoutListDisabled": true,
             "layoutMassUpdateDisabled": true
+        },
+        "groupId": {
+            "type": "varchar",
+            "notStorable": true,
+            "readOnly": true,
+            "maxLength": 17,
+            "layoutMassUpdateDisabled": true,
+            "importDisabled": true,
+            "isCustom": true
+        },
+        "groupName": {
+            "type": "varchar",
+            "notStorable": true,
+            "readOnly": true,
+            "maxLength": 255,
+            "layoutMassUpdateDisabled": true,
+            "importDisabled": true,
+            "isCustom": true
         }
     },
     "links": {
@@ -80,12 +113,18 @@
         }
     },
     "collection": {
-        "textFilterFields": ["name", "emailAddress", "phoneNumber"]
+        "textFilterFields": [
+            "name",
+            "emailAddress",
+            "phoneNumber"
+        ]
     },
     "indexes": {
         "sfId": {
             "type": "unique",
-            "columns": ["sfId"]
+            "columns": [
+                "sfId"
+            ]
         }
     }
 }
