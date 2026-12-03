@@ -14,7 +14,7 @@ and what must never be logged: logger.level is WARNING or ERROR (not DEBUG or IN
 
 Usage:
     log_retention.py check [dev|beta]      read the running stack and the repository; exit 1 on any failure
-    log_retention.py apply [dev]           set logger.maxFileNumber and the other logger values (dev only by default)
+    log_retention.py apply [dev|beta]      set logger.maxFileNumber and the other logger values
     log_retention.py static                check the repository's own files only (no stack needed)
 
 The pure rule is `evaluate(facts)`: it takes plain facts and returns the failures, so a test can break each setting
@@ -153,9 +153,6 @@ def main(argv=None):
         print("usage: log_retention.py check|apply|static [dev|beta]", file=sys.stderr)
         return 2
     if mode == "apply":
-        if target != "dev":
-            print("log_retention.py: apply is for the development stack only", file=sys.stderr)
-            return 2
         apply_logger(target)
         print("logger settings applied")
         return 0

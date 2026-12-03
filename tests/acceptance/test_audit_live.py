@@ -395,10 +395,10 @@ class TestHistoryAndLogAccess(unittest.TestCase):
         for scope in ("SecurityEvent", "AuthLogRecord", "AuthToken", "Job", "ScheduledJob", "Extension", "Role"):
             with self.subTest(scope=scope):
                 self.assertEqual(status(lambda: USER.call("GET", scope, params={"maxSize": 1})), 403)
-        # The platform's own default: a user reads only their OWN action history (never anyone else's).
-        mine = USER.call("GET", "App/user")["user"]["id"]
-        rows = USER.call("GET", "ActionHistoryRecord", params={"maxSize": 50})["list"]
-        self.assertTrue(all(r.get("userId") == mine for r in rows))
+        # The platform lets a user read their own action history; here it is administrator-only too
+        # (custom metadata app/acl.json).
+        self.assertEqual(status(lambda: USER.call("GET", "ActionHistoryRecord", params={"maxSize": 1})), 403)
+        self.assertEqual(status(lambda: ADMIN.call("GET", "ActionHistoryRecord", params={"maxSize": 1})), 200)
         self.assertEqual(status(lambda: USER.call("PUT", "Settings", data={"siteUrl": "http://x"})), 403)
         self.assertEqual(status(lambda: ADMIN.call("GET", "SecurityEvent", params={"maxSize": 1})), 200)
         self.assertEqual(status(lambda: ADMIN.call("GET", "AuthLogRecord", params={"maxSize": 1})), 200)

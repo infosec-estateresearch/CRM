@@ -4,5 +4,19 @@
     "editDisabled": true,
     "removeDisabled": true,
     "massRemoveDisabled": true,
-    "createDisabled": true
+    "createDisabled": true,
+    "menu": {
+        "detail": {
+            "buttons": [
+                {
+                    "name": "restoreEnquiry",
+                    "text": "Restore enquiry",
+                    "handler": "custom:handlers/audit-restore-enquiry",
+                    "actionFunction": "restoreEnquiry",
+                    "checkVisibilityFunction": "isAvailable",
+                    "style": "danger"
+                }
+            ]
+        }
+    }
 }

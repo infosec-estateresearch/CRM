@@ -112,6 +112,14 @@ def provision_users_run(users, transport=None):
 
 
 def reset(user_name):
+    # A kept account already has its authenticator, and a password reset keeps it (the owner then signs in with the
+    # temporary password and a code). The suite no longer holds that secret, so the administrator removes the
+    # authenticator first (as docs/ACCESS.md section 4 describes) and the account is set up again from the start.
+    # Only the test's own synthetic account is touched.
+    record = user_record(user_name)
+    if (ADMIN.call("GET", f"UserSecurity/{record['id']}") or {}).get("auth2FA"):
+        ADMIN.call("PUT", f"UserSecurity/{record['id']}",
+                   data={"password": crm_api.credentials_from_env()[1], "auth2FA": False})
     csv_path = out_path(f"reset-{user_name}.csv")
     code, _, err = run_script(provision_users.main, [
         "dev", "--reset", SF_IDS[user_name], "--password-file", csv_path])
@@ -271,12 +279,12 @@ class TestAccessAcceptance(unittest.TestCase):
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)
         self.assertEqual(ADMIN.call("GET", f"Account/{firm['id']}")["id"], firm["id"])
-        # CRM-ACC-001A: no enquiry is deleted through the product, an administrator included, so the
-        # firm still cannot go; the enquiry delete is itself refused and the enquiry stays.
-        with self.assertRaises(crm_api.ApiError) as ctx:
-            ADMIN.delete("Opportunity", enquiry["id"])
-        self.assertEqual(ctx.exception.status, 403)
-        self.assertEqual(ADMIN.call("GET", f"Opportunity/{enquiry['id']}")["id"], enquiry["id"])
+        # CRM-AUDIT (changed from CRM-ACC-001A, which refused every enquiry deletion): an enquiry can now be
+        # soft-deleted, with one audit record (tests/acceptance/test_audit_live.py proves the record). A firm is still
+        # never deleted (CRM-IDINT-001), whether or not it has enquiries.
+        ADMIN.delete("Opportunity", enquiry["id"])
+        # An administrator can still read a deleted record, flagged deleted; nobody else finds it.
+        self.assertTrue(ADMIN.call("GET", f"Opportunity/{enquiry['id']}").get("deleted"))
         with self.assertRaises(crm_api.ApiError) as ctx:
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)

@@ -16,6 +16,8 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CLIENTDEFS = os.path.join(REPO, "custom", "Espo", "Custom", "Resources", "metadata", "clientDefs", "Account.json")
 HANDLER_REL = "client/custom/src/handlers/account-open-wip.js"
+# CRM-AUDIT adds one more handler: the Restore button on a business audit record of a deleted enquiry.
+AUDIT_HANDLER_REL = "client/custom/src/handlers/audit-restore-enquiry.js"
 HANDLER = os.path.join(REPO, HANDLER_REL)
 BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
@@ -346,7 +348,7 @@ class TestDiffScope(unittest.TestCase):
         found = []
         for root, _, files in os.walk(os.path.join(REPO, "client")):
             found += [os.path.relpath(os.path.join(root, f), REPO) for f in files]
-        self.assertEqual(found, [HANDLER_REL])
+        self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

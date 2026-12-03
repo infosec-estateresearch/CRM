@@ -519,7 +519,11 @@ def _beta_resources_errors(doc, services):
 # x-*, ...) is refused, so a new Compose feature cannot widen the policy.
 BETA_TOP_KEYS = frozenset({"name", "services", "networks"})
 BETA_SERVICE_KEYS = frozenset({"image", "environment", "healthcheck", "networks", "ports",
-                               "restart", "volumes", "depends_on", "entrypoint", "command"})
+                               "restart", "volumes", "depends_on", "entrypoint", "command", "logging"})
+# CRM-AUDIT: the one logging shape allowed: the json-file driver with a size bound and a file count, nothing else.
+BETA_LOGGING_OPTIONS = frozenset({"max-size", "max-file"})
+LOG_SIZE = re.compile(r"^[1-9][0-9]*[kKmMgG]$")
+LOG_FILES = re.compile(r"^[1-9][0-9]*$")
 BETA_EDGE_KEYS = BETA_SERVICE_KEYS | {"cap_drop", "read_only", "security_opt", "user",
                                       "network_mode"}
 # name[:tag]@sha256:<64 hex>: every image is pinned by digest.
@@ -536,6 +540,14 @@ def _beta_allowlist_errors(doc, services):
             continue
         allowed = BETA_EDGE_KEYS if name == EDGE_SERVICE else BETA_SERVICE_KEYS
         out += [f"{name}: key {key!r} is not allowed" for key in sorted(set(svc) - allowed)]
+        if "logging" in svc:
+            log = svc["logging"]
+            options = log.get("options") if isinstance(log, dict) else None
+            if (not isinstance(log, dict) or set(log) != {"driver", "options"} or log["driver"] != "json-file"
+                    or not isinstance(options, dict) or set(options) != BETA_LOGGING_OPTIONS
+                    or not isinstance(options["max-size"], str) or not LOG_SIZE.match(options["max-size"])
+                    or not isinstance(options["max-file"], str) or not LOG_FILES.match(options["max-file"])):
+                out.append(f"{name}: logging must be the json-file driver with max-size and max-file only")
         image = svc.get("image")
         if not isinstance(image, str) or not PINNED_IMAGE.match(image):
             out.append(f"{name}: image must be pinned as name@sha256:<64 hex>")

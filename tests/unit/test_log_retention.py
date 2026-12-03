@@ -73,13 +73,12 @@ class TestRetention(unittest.TestCase):
     def test_the_checked_in_compose_files_and_release_settings_pass(self):
         self.assertEqual(log_retention.main(["static", "dev"]), 0)
 
-    def test_the_beta_compose_file_is_untouched_by_this_work_and_the_gap_is_reported(self):
-        # deploy/beta/compose.json is not changed by CRM-AUDIT (beta stays untouched until its own release); the
-        # check reports that its services have no log bound, so the release decision sees it (docs/LOGGING.md).
-        self.assertEqual(log_retention.main(["static", "beta"]), 1)
+    def test_the_beta_compose_template_carries_the_same_bounds(self):
+        # deploy/beta/compose.json is a template: the running beta stack changes only at its next release deploy.
+        self.assertEqual(log_retention.main(["static", "beta"]), 0)
 
     def test_every_compose_service_has_a_log_bound(self):
-        for rel in ("deploy/compose.json",):
+        for rel in ("deploy/compose.json", "deploy/beta/compose.json"):
             with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
                 services = json.load(fh)["services"]
             for name, body in services.items():
