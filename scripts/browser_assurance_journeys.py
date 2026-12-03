@@ -501,7 +501,8 @@ def j4_branch_parent_screen(c):
 
 def j4_branches_panel(c):
     """CRM-UX-001: the firm screen's Account tab shows the branches panel with the firm's branch, and offers neither
-    Select nor Unlink nor Remove (the server always refuses those)."""
+    Select nor Unlink nor Remove (decision D1: the panel creates branches; an existing firm is attached by editing its
+    Head Office)."""
     fixtures(c)
     f = c.fx
     put(c, "Account", f["branch"]["id"], {"parentId": f["firm"]["id"]})
@@ -1705,12 +1706,17 @@ def j11_search_existing_firm(c):
     shared = name(c, "UxSimilar")
     ux_firm(c, None, "AB1 2CD", parent=head, full_name=shared)
     b = ux_firm(c, None, "ZZ9 9ZZ", group=g, full_name=shared)
+    # A superseded firm of the same name is not offered (only active firms are).
+    old = ux_firm(c, None, "SS1 1SS", full_name=shared)
+    put(c, "Account", old["id"], {"identityStatus": "superseded", "successorId": b["id"]})
     last = f"BRSearch{c.tag}{slug(c)}"
     if not ux_contact_form(c, last):
         return "not offered", "Contact", None, None
     p = c.page
     p.fill(".field[data-name=accounts] input.main-element", shared)
     texts = ux_suggestions(c, 2)
+    if any("SS1 1SS" in t for t in texts):
+        raise RuntimeError("the firm search offered a superseded firm")
     plain = [t for t in texts if "AB1 2CD" in t]
     grouped = [t for t in texts if "ZZ9 9ZZ" in t]
     if len(plain) != 1 or len(grouped) != 1 or f"Branch of {head['name']}" not in plain[0] or "No group" not in plain[0] \
@@ -1891,7 +1897,7 @@ def j11_branches_panel_create(c):
     p.wait_for_selector(f"{panel} tr[data-id='{old['id']}']", timeout=STEP_MS)
     if p.locator(f"{panel} [data-action=selectRelated]").count() or p.locator(f"{panel} [data-action=unlinkRelated]").count() \
             or p.locator(f"{panel} [data-action=removeRelated]").count():
-        raise RuntimeError("the branches panel offers an action the server always refuses")
+        raise RuntimeError("the branches panel offers Select, Unlink or Remove, which decision D1 leaves out")
     p.locator(f"{panel} [data-action=createRelated]:visible").first.click(timeout=STEP_MS)
     ux_modals(c, 1)
     m = ux_modal(c)

@@ -39,7 +39,7 @@ A group has `identityStatus` (`active`, `retired`, `superseded`) and `successor`
 ## Screens
 
 - **Firm → Group Members panel** (first tab): the firm's group (linked), the other firms in it (name, postcode, tier, phone; ten at a time), "Not part of a group" and "No other firms in this group" empty states; for a user who may edit the firm and manage groups: **Add to group**, **Change group**, **Remove from group** (each confirms). A move made from a stale screen is refused and the screen reloads.
-- **Group page**: status, successor, and a read-only list of member firms. The list offers no create, select, unlink or remove.
+- **Group page**: status, successor, and the member firms. The list offers no create, unlink or remove. **Add firms** (CRM-UX-001, `docs/CONTACT-FIRM-WORKFLOW.md`) adds several firms at once, each by its own guarded move with its own audit record.
 - **Group list**: the picker offers the **Active groups** filter only.
 - **Contact**: read-only Group and GroupID beside the firm.
 

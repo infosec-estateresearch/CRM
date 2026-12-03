@@ -23,8 +23,8 @@ BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
 # The branches panel block, byte for byte.
 # CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it. CRM-UX-001 turns Select, Unlink and
-# Remove off on the branches panel (the identity guard always refuses them, so they must not be offered); Create stays,
-# and presets the head office.
+# Remove off on the branches panel (decision D1 of the usability plan: a branch is made from the panel, an existing firm
+# is attached by editing its Head Office, which the identity guard audits); Create stays, and presets the head office.
 BASE_RELATIONSHIP_PANELS = '''        "branches": {
             "layout": "listForBranches",
             "create": true,
