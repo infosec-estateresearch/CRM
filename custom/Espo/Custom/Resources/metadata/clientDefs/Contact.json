@@ -5,7 +5,8 @@
     "relationshipPanels": {
         "accounts": {
             "removeDisabled": true,
-            "unlinkDisabled": true
+            "unlinkDisabled": true,
+            "selectPrimaryFilterName": "active"
         }
     }
 }

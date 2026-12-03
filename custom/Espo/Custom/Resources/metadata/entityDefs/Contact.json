@@ -7,7 +7,9 @@
             "layoutMassUpdateDisabled": true
         },
         "accounts": {
-            "layoutMassUpdateDisabled": true
+            "layoutMassUpdateDisabled": true,
+            "view": "custom:views/contact/fields/accounts",
+            "createButton": true
         },
         "emailAddress": {
             "audited": true

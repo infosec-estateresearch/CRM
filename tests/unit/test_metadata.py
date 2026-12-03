@@ -188,7 +188,8 @@ class TestAccountLayouts(unittest.TestCase):
         panels = load("metadata", "clientDefs", "Account.json")["relationshipPanels"]
         for name, panel in panels.items():
             if "layout" not in panel:  # CRM-ACC-001A: unavailable-action settings of a core panel
-                self.assertIn(name, CORE_LINKS["Account"])
+                # CRM-UX-001: and the firm's group field offers only active groups.
+                self.assertIn(name, CORE_LINKS["Account"] | {"firmGroup"})
                 continue
             self.assertIn(name, self.links)
             self.assertTrue(os.path.isfile(os.path.join(RES, "layouts", "Account",

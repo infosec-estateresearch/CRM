@@ -3,11 +3,17 @@
         "branches": {
             "layout": "listForBranches",
             "create": true,
-            "select": true
+            "select": false,
+            "selectDisabled": true,
+            "unlinkDisabled": true,
+            "removeDisabled": true
         },
         "contacts": {
             "removeDisabled": true,
             "unlinkDisabled": true
+        },
+        "firmGroup": {
+            "selectPrimaryFilterName": "active"
         }
     },
     "removeDisabled": true,

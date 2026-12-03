@@ -126,7 +126,8 @@
             "type": "link",
             "audited": true,
             "layoutMassUpdateDisabled": true,
-            "isCustom": true
+            "isCustom": true,
+            "createButton": true
         }
     },
     "links": {

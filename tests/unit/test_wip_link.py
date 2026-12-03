@@ -21,13 +21,17 @@ AUDIT_HANDLER_REL = "client/custom/src/handlers/audit-restore-enquiry.js"
 HANDLER = os.path.join(REPO, HANDLER_REL)
 BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
-# The base's relationshipPanels block, byte for byte.
-# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it; this block is the
-# base's branches panel, still byte for byte.
+# The branches panel block, byte for byte.
+# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it. CRM-UX-001 turns Select, Unlink and
+# Remove off on the branches panel (decision D1 of the usability plan: a branch is made from the panel, an existing firm
+# is attached by editing its Head Office, which the identity guard audits); Create stays, and presets the head office.
 BASE_RELATIONSHIP_PANELS = '''        "branches": {
             "layout": "listForBranches",
             "create": true,
-            "select": true
+            "select": false,
+            "selectDisabled": true,
+            "unlinkDisabled": true,
+            "removeDisabled": true
         }'''
 
 ITEM_KEYS = {"name", "text", "handler", "actionFunction", "acl", "aclScope", "style"}
@@ -274,7 +278,7 @@ class TestClientDefs(unittest.TestCase):
         self.assertNotEqual(check_metadata(doc), [])
 
     def test_a_changed_relationship_panels_text_is_detected(self):
-        raw = read(CLIENTDEFS).replace('"select": true', '"select": false')
+        raw = read(CLIENTDEFS).replace('"selectDisabled": true', '"selectDisabled": false')
         self.assertNotEqual(check_metadata(json.loads(raw), raw), [])
 
 
@@ -354,8 +358,12 @@ class TestDiffScope(unittest.TestCase):
         for root, _, files in os.walk(os.path.join(REPO, "client")):
             found += [os.path.relpath(os.path.join(root, f), REPO) for f in files]
         # CRM-FG-001 adds one view: the Group Members panel of a firm.
+        # CRM-UX-001 adds the contact's Firms field view.
         self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL,
-                                                "client/custom/src/views/account/panels/group-members.js"]))
+                                                "client/custom/src/views/account/panels/group-members.js",
+                                                "client/custom/src/views/contact/fields/accounts.js",
+                                                # ... and the group's Members panel (add many firms).
+                                                "client/custom/src/views/firm-group/panels/members.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

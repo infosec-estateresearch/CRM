@@ -1,0 +1,28 @@
+{
+    "_tabBreak_0": {
+        "index": 0,
+        "tabBreak": true,
+        "tabLabel": "Overview"
+    },
+    "stream": {
+        "sticked": false,
+        "index": 1
+    },
+    "_tabBreak_1": {
+        "index": 2,
+        "tabBreak": true,
+        "tabLabel": "$Account"
+    },
+    "branches": {
+        "index": 3
+    },
+    "contacts": {
+        "index": 4
+    },
+    "opportunities": {
+        "index": 5
+    },
+    "documents": {
+        "index": 6
+    }
+}
