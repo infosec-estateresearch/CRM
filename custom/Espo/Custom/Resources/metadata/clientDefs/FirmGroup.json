@@ -11,7 +11,8 @@
             "createDisabled": true,
             "selectDisabled": true,
             "removeDisabled": true,
-            "unlinkDisabled": true
+            "unlinkDisabled": true,
+            "view": "custom:views/firm-group/panels/members"
         }
     },
     "filterList": [
