@@ -11,7 +11,6 @@
 namespace {
     use Espo\Core\Utils\Config;
     use Espo\Custom\Classes\AppParams\AccountSetupRequired;
-    use Espo\Custom\Classes\AppParams\PasswordChangeRequired;
     use Espo\Custom\Classes\Security\AccountState;
     use Espo\Entities\User;
 
@@ -120,7 +119,6 @@ namespace {
                     $out['clear.' . $name] = (int) $state->isClear($user);
                     $out['param.' . $name] = (int) (new AccountSetupRequired($user, $state))->get();
                     $out['routes.' . $name] = (int) $state->securityRoutesOpen();
-                    $out['pwparam.' . $name] = (int) (new PasswordChangeRequired($user, $state))->get();
                 }
             }
         }
