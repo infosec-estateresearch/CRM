@@ -86,6 +86,7 @@ def main(argv, sleep=time.sleep):
                           contact_rows=r["counts"].get("contact_rows"))
             return 0
         if argv[0] == "worker":
+            sys.stdout.reconfigure(line_buffering=True)      # a service's journal should show each line when it happens
             log.event("worker_started")
             return work(runner, log, sleep)
         outcome = runner.process_once()

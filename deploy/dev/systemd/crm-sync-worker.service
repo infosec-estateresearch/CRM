@@ -34,10 +34,12 @@ BindReadOnlyPaths=@STACK@ /srv/CRM/runtime/dev/sync-snapshots /srv/CRM/runtime/d
 BindPaths=/srv/CRM/runtime/dev/sync
 InaccessiblePaths=/root /home /run/docker.sock /var/run/docker.sock
 
-# Network: IPv4 to the dev application's address only.
+# Network: IPv4, and only the dev application's address plus the private range Docker's bridge networks use (the application is
+# published through them, so replies come from there). No other LAN host, no loopback, nothing public.
 RestrictAddressFamilies=AF_INET
 IPAddressDeny=any
 IPAddressAllow=@APP_IP@
+IPAddressAllow=172.16.0.0/12
 
 # Privileges and the kernel.
 NoNewPrivileges=yes

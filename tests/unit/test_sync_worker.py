@@ -153,7 +153,7 @@ class TestUnitAndPrepare(unittest.TestCase):
         self.assertEqual(d["AmbientCapabilities"], [""])
         self.assertEqual(d["RestrictAddressFamilies"], ["AF_INET"])
         self.assertEqual(d["IPAddressDeny"], ["any"])
-        self.assertEqual(d["IPAddressAllow"], ["@APP_IP@"], "one address: the dev application")
+        self.assertEqual(d["IPAddressAllow"], ["@APP_IP@", "172.16.0.0/12"], "the dev application and Docker's private bridge range only")
         for name in ("ProtectSystem",):
             self.assertEqual(d[name], ["strict"])
         self.assertEqual(d["TemporaryFileSystem"], ["/srv:ro"], "everything under /srv is hidden unless bound back in")
