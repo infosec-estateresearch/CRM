@@ -66,8 +66,7 @@ class AccountGate implements OnLogin
             // (every account behind it) out for a minute. This request was signed in correctly; it is only refused.
             throw new ServiceUnavailable(
                 $this->state->deferred()
-                    ? 'This account must change its temporary password first: open your profile (your name, top right) ' .
-                        'and choose Change Password.'
+                    ? 'This account must change its temporary password first: open the Home page and choose Change password.'
                     : 'This account must change its temporary password and set up its second factor first.',
                 403
             );

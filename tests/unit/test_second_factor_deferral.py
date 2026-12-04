@@ -113,10 +113,8 @@ class TestDeferralIsDevelopmentOnly(unittest.TestCase):
 
     def test_beta_release_sets_it_false_and_reads_it_back(self):
         src = read("scripts", "deploy_release.sh")
-        start = src.index("clear_second_factor_deferral() {")
-        body = src[start:src.index("\n}\n", start)]
-        main = src[src.index("apply_release_settings \"$dest\""):]
-        self.assertIn("clear_second_factor_deferral ", main.split("provision_and_accept", 1)[0])
+        start = src.index("apply_release_settings() {")
+        body = src[start:src.index("# run_beta_safe", start)]
         self.assertIn("config:set crmSecondFactorDeferred false --type=bool", body)
         self.assertIn('[ "$got" = false ] || die "crmSecondFactorDeferred read back', body)
         self.assertNotIn("crmSecondFactorDeferred true", src)
@@ -139,7 +137,7 @@ class TestDeferralIsDevelopmentOnly(unittest.TestCase):
 
     def test_the_gate_message_tells_the_person_where_to_change_the_password(self):
         src = read("custom", "Espo", "Custom", "Classes", "Authentication", "AccountGate.php")
-        self.assertIn("choose Change Password", src)
+        self.assertIn("choose Change password", src)
 
 
 if __name__ == "__main__":

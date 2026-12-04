@@ -228,7 +228,8 @@ class TestRepository(unittest.TestCase):
                                           "ServiceType", "Call", "Meeting", "Task",
                                           "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
                                           "SyncRun", "SyncSource", "SalesforceSync", "EmailFiling",  # CRM-SYNC-001 (SalesforceSync: the Admin screen's client definition only)
-                                          "Preferences"},  # CRM-ACC-001A item 15 (default only)
+                                          "Preferences",  # CRM-ACC-001A item 15 (default only)
+                                          "Home"},  # CRM-INT-001: the Home page shows the platform's Change Password dialog while the password is temporary
                               f"{kind}/{name}")
 
 
