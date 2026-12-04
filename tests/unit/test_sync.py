@@ -261,5 +261,39 @@ class TestShape(unittest.TestCase):
             self.assertFalse(field["audited"])
 
 
+class TestPage(unittest.TestCase):
+    """The administrator-only page: it shows counts and words, escapes everything it draws, and the server decides."""
+
+    CONTROLLER = os.path.join(REPO, "client", "custom", "src", "controllers", "salesforce-sync.js")
+    VIEW = os.path.join(REPO, "client", "custom", "src", "views", "salesforce-sync", "index.js")
+
+    def test_only_an_administrator_is_shown_the_page(self):
+        js = read(self.CONTROLLER)
+        self.assertIn("user.isAdmin() && !user.isPortal()", js)
+        self.assertEqual(load(RES, "metadata", "clientDefs", "SalesforceSync.json"), {"controller": "custom:controllers/salesforce-sync"})
+
+    def test_every_value_is_drawn_as_text_never_as_markup(self):
+        js = read(self.VIEW)
+        self.assertNotRegex(js, r"\.html\(|innerHTML|insertAdjacentHTML|\.append\(['\"]<[a-z]+[^>]*>[^'\"]*['\"] *\+|eval\(|new Function")
+        self.assertEqual(len(re.findall(r"templateContent", js)), 1)
+        # the only markup strings are fixed, with no variable inside
+        for literal in re.findall(r"\$\('(<[^']*)'\)", js):
+            self.assertNotRegex(literal, r"\+")
+
+    def test_the_page_offers_only_what_the_service_does(self):
+        js = read(self.VIEW)
+        for route in ("SalesforceSync/state", "SalesforceSync/preview", "SalesforceSync/confirm", "SalesforceSync/cancel"):
+            self.assertIn(route, js)
+        self.assertNotRegex(js, r"SalesforceSync/(claim|item|finish|sources|previewresult|heartbeat|deletedids)")
+        self.assertNotRegex(js, r"deleteRequest|patchRequest|putRequest|moveToGroup|firmGroup|salesforce\.com|login\.salesforce")
+        self.assertIn("previewDigest: run.previewDigest", js)
+        self.assertIn("confirmApply", js)
+
+    def test_the_page_says_when_the_processor_is_not_running(self):
+        js = read(self.VIEW)
+        self.assertIn("processorAlive", js)
+        self.assertIn("The sync processor has not checked in recently", js)
+
+
 if __name__ == "__main__":
     unittest.main()
