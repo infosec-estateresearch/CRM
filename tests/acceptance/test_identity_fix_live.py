@@ -179,12 +179,20 @@ class TestNewLinksToInactiveFirms(unittest.TestCase):
 
     def test_the_importer_request_shape_is_refused_the_same_way(self):
         kinds, _heir = inactive_firms(ADMIN)
+        good = firm(ADMIN)
+
+        def shape(name, firm_id):
+            # What the importer sends for a contact: the Salesforce id, the name and the firm, skipping the duplicate check.
+            return ADMIN.create("Contact", {"lastName": name, "accountId": firm_id, "sfId": "003" + secrets.token_hex(7)},
+                                extra_headers={"X-Skip-Duplicate-Check": "true"})
+
+        control = PREFIX + "import-ok-" + tag()
+        shape(control, good)   # the same request for an active firm is accepted, so the refusals below are about the firm
+        self.assertEqual(contacts_named(control), 1)
         for word, bad in kinds:
             with self.subTest(firm=word):
                 name = PREFIX + "import-" + tag()
-                code = status(lambda: ADMIN.create("Contact", {"lastName": name, "accountId": bad, "sfId": "SENTINEL-7f3a-" + tag()},
-                                                   extra_headers={"X-Skip-Duplicate-Check": "true"}))
-                self.assertEqual(code, 400)
+                self.assertEqual(status(lambda: shape(name, bad)), 400)
                 self.assertEqual(contacts_named(name), 0)
 
 
@@ -240,10 +248,15 @@ class TestHeadOfficeLoops(unittest.TestCase):
                 self.assertIsNone(get("Account", c).get("parentId"))
                 self.assertEqual(audits(c), audit_before)
                 # the branch and head-office link routes
-                self.assertEqual(status(lambda: client.call("POST", f"Account/{c}/branches", data={"id": a})), 400)
+                # (a is below b, b is below c: c below a would close the ring)
+                self.assertEqual(status(lambda: client.call("POST", f"Account/{a}/branches", data={"id": c})), 400)
                 self.assertEqual(status(lambda: client.call("POST", f"Account/{a}/branches", data={"id": a})), 400)
                 self.assertEqual(status(lambda: client.call("POST", f"Account/{c}/parent", data={"id": a})), 400)
                 self.assertIsNone(get("Account", c).get("parentId"))
+                # a branch that is no ancestor is still attachable by the same routes
+                lone = firm(client)
+                client.call("POST", f"Account/{c}/branches", data={"id": lone})
+                self.assertEqual(get("Account", lone)["parentId"], c)
 
     def test_ordinary_changes_stay_allowed_and_are_audited_once(self):
         for kind, client in clients():

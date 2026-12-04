@@ -72,10 +72,13 @@ class IdentityGuard
     {
         $code = $e instanceof \PDOException ? (int) ($e->errorInfo[1] ?? 0) : 0;
 
+        // When the database ends a deadlock victim's transaction itself, the platform's rollback then fails with
+        // "There is no active transaction", which replaces the original error: the change was rolled back all the same.
         if (
             in_array($code, [1213, 1205], true) ||
             ($e instanceof \PDOException && (stripos($e->getMessage(), 'deadlock') !== false ||
-                stripos($e->getMessage(), 'lock wait timeout') !== false))
+                stripos($e->getMessage(), 'lock wait timeout') !== false ||
+                stripos($e->getMessage(), 'no active transaction') !== false))
         ) {
             return new Conflict(
                 'Another change to the same firms was in progress, so this change was not made. Try again.'
