@@ -86,9 +86,11 @@ def main(argv=None):
             data["accountId"] = firm
         ids[e["name"]] = ensure(client, "Opportunity", e["name"], data, args.dry_run, made)
     parent = ids.get(ENQUIRIES[0]["name"])
-    link = {"parentType": "Opportunity", "parentId": parent} if parent else {}
-    soon = (datetime.datetime.utcnow() + datetime.timedelta(days=3)).strftime("%Y-%m-%d 10:00:00")
-    later = (datetime.datetime.utcnow() + datetime.timedelta(days=3)).strftime("%Y-%m-%d 11:00:00")
+    link = {"assignedUserId": me}
+    if parent:
+        link.update(parentType="Opportunity", parentId=parent)
+    soon = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=3)).strftime("%Y-%m-%d 10:00:00")
+    later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=3)).strftime("%Y-%m-%d 11:00:00")
     ensure(client, "Task", "Demo - send the timetable", dict(link, name="Demo - send the timetable", status="Not Started", dateEnd=soon), args.dry_run, made)
     ensure(client, "Call", "Demo - introductory call", dict(link, name="Demo - introductory call", status="Planned", dateStart=soon, dateEnd=later), args.dry_run, made)
     ensure(client, "Meeting", "Demo - kick-off meeting", dict(link, name="Demo - kick-off meeting", status="Planned", dateStart=soon, dateEnd=later), args.dry_run, made)
