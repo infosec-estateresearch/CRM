@@ -48,10 +48,11 @@ Outlook connection.
 
 ## Boundaries that remain (stated, not hidden)
 
-1. The **ordinary Email API is not changed**: an ER User may still create an Email directly (create: yes), with attachments and no filing audit.
-   "No duplicates / no attachments / audited" is a property of **filing**, not of every possible way to create an Email. `filedKey` itself cannot be
-   set or changed through that API (read-only; tested), so a directly created email can never impersonate a filed one. Whether to close that route
-   is a policy decision for the release.
+1. The **ordinary Email API is not changed.** The platform lets an administrator create any Email, and lets a standard user create one only **from one of
+   their own addresses** (core `CheckFromAddress`; observed 403 otherwise), possibly with attachments and with no filing audit. So "no duplicates / no
+   attachments / audited" is a property of **filing**, not of every possible way to create an Email. `filedKey` is read-only through that API (a payload
+   carrying it is refused or ignored, and a stored key never changes; tested), so a directly created email can never impersonate a filed one. Whether to
+   close that route is a policy decision for the release.
 2. Imported (Salesforce) emails have `dummy:` message ids, not RFC Message-IDs, so they can never be matched to a newly filed message. An email already
    imported and later filed from Outlook would be stored as a new record. Matching them needs the source `EmailMessage` message id, which the sealed historic
    snapshot cannot provide to this build.

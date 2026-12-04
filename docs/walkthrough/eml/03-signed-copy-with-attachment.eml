@@ -1,0 +1,19 @@
+From: Robin Example <robin.example@alder.example.test>
+To: fiona@firm.example.test
+Subject: Signed copy attached
+Date: Thu, 03 Dec 2026 16:45:00 +0000
+Message-ID: <walkthrough-03@alder.example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_walkthrough_b"
+
+--=_walkthrough_b
+Content-Type: text/plain; charset=UTF-8
+
+Please find the signed copy attached.
+--=_walkthrough_b
+Content-Type: application/pdf; name="signed.pdf"
+Content-Disposition: attachment; filename="signed.pdf"
+Content-Transfer-Encoding: base64
+
+U3ludGhldGljIHBkZiBib2R5
+--=_walkthrough_b--

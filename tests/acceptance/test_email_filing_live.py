@@ -18,7 +18,7 @@ What it proves, as both user types (a standard user and an administrator) on the
   E4  an invalid, missing, repeated or oversized message is refused and nothing is stored
   E5  a person who may not edit the enquiry, and a missing enquiry, get the same answer; API accounts cannot file
   E6  the enquiry search lists only enquiries the person may edit
-  E7  the filing key cannot be set or changed through the ordinary Email API; an archived email stays read-only
+  E7  the filing key cannot be set or changed through the ordinary Email API (which a standard user can use only from their own address)
 """
 
 import datetime
@@ -41,8 +41,9 @@ REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_SECRET_F
 PREFIX = "acc-ef-"
 DOMAIN = "client.example.test"
 
-BASE = ADMIN = USER = READER = None
+BASE = ADMIN = USER = READER = LIMITED = None
 CREATED_USERS = []
+CREATED_ROLES = []
 
 
 def status_of(fn):
@@ -66,8 +67,28 @@ def human(role_name, tag):
     return crm_api.EspoClient(BASE, name, own, totp_secret=secret)
 
 
+def limited_user():
+    """A person who may create emails but may only READ enquiries: the ER User role with edit removed on Opportunity (a temporary
+    role made here and deleted at the end). The shipped roles have no such person, and this is the one that proves the edit gate."""
+    base = ADMIN.list_all("Role", crm_api.where_params([("equals", "name", "ER User")]))[0]
+    data = json.loads(json.dumps(base["data"]))
+    data["Opportunity"] = dict(data["Opportunity"], edit="no", delete="no")
+    fields = {k: base[k] for k in ("assignmentPermission", "userPermission", "messagePermission", "portalPermission", "exportPermission",
+                                   "massUpdatePermission", "dataPrivacyPermission", "followerManagementPermission", "auditPermission",
+                                   "mentionPermission", "userCalendarPermission", "groupEmailAccountPermission", "lockPermission") if k in base}
+    role = ADMIN.create("Role", dict(fields, name="acc-ef-limited-" + secrets.token_hex(3), data=data, fieldData=base.get("fieldData") or {}))
+    CREATED_ROLES.append(role["id"])
+    name = "acc-ef-limited-" + secrets.token_hex(3)
+    temporary = account_setup.strong_password()
+    record = ADMIN.create("User", {"userName": name, "password": temporary, "passwordConfirm": temporary, "type": "regular",
+                                   "lastName": "Limited", "isActive": True, "rolesIds": [role["id"]]})
+    CREATED_USERS.append(record["id"])
+    own, secret = account_setup.onboard(BASE, name, temporary)
+    return crm_api.EspoClient(BASE, name, own, totp_secret=secret)
+
+
 def setUpModule():
-    global BASE, ADMIN, USER, READER
+    global BASE, ADMIN, USER, READER, LIMITED
     missing = [n for n in REQUIRED_ENV if not os.environ.get(n)]
     if missing:
         raise unittest.SkipTest(f"live CRM-OUTLOOK-001 acceptance needs {', '.join(missing)}")
@@ -76,12 +97,18 @@ def setUpModule():
     ADMIN = crm_api.EspoClient(BASE, username, password)
     USER = human("ER User", "user")
     READER = human("ER Reader", "reader")
+    LIMITED = limited_user()
 
 
 def tearDownModule():
     for user_id in CREATED_USERS:
         try:
-            ADMIN.call("PUT", f"User/{user_id}", data={"isActive": False})
+            ADMIN.call("PUT", f"User/{user_id}", data={"isActive": False, "rolesIds": []})
+        except crm_api.ApiError:
+            pass
+    for role_id in CREATED_ROLES:
+        try:
+            ADMIN.call("DELETE", f"Role/{role_id}")
         except crm_api.ApiError:
             pass
 
@@ -328,20 +355,36 @@ class TestE4Refused(unittest.TestCase):
 class TestE5WhoMayFile(unittest.TestCase):
     def test_a_person_who_may_not_edit_the_enquiry_is_told_the_same_as_for_a_missing_one(self):
         enquiry = mk_enquiry(ADMIN, mk_firm())
+        self.assertEqual(status_of(lambda: LIMITED.call("PUT", f"Opportunity/{enquiry}", data={"description": "x"})), 403, "the person really cannot edit it")
+        self.assertEqual(LIMITED.call("GET", f"Opportunity/{enquiry}")["id"], enquiry, "but can read it")
         msg_id = new_id()
         raw = eml(msg_id)
-        denied = file_it(READER, enquiry, raw)
-        missing = file_it(READER, "0" * 17, raw)
+        denied = file_it(LIMITED, enquiry, raw)
+        missing = file_it(LIMITED, "0" * 17, raw)
+        malformed = file_it(LIMITED, "x' OR '1'='1", raw)
         self.assertEqual(denied, missing)
+        self.assertEqual(denied, malformed)
         self.assertEqual((denied["result"], denied["reason"]), ("refused", "enquiry_unavailable"))
         self.assertEqual(emails_with(msg_id), [])
 
-    def test_a_reader_is_not_told_where_an_email_is_filed_unless_they_may_read_it(self):
+    def test_a_person_who_may_not_edit_cannot_learn_where_or_whether_an_email_is_filed(self):
         enquiry = mk_enquiry(USER, mk_firm())
         msg_id = new_id()
         file_it(USER, enquiry, eml(msg_id))
-        denied = file_it(READER, enquiry, eml(msg_id))
-        self.assertEqual(denied["reason"], "enquiry_unavailable", "a reader cannot even learn that it is a duplicate")
+        denied = file_it(LIMITED, enquiry, eml(msg_id))
+        self.assertEqual((denied["result"], denied["reason"]), ("refused", "enquiry_unavailable"), "not even that it is a duplicate")
+
+    def test_a_person_with_a_read_only_role_cannot_file_at_all(self):
+        enquiry = mk_enquiry(ADMIN, mk_firm())
+        answer = file_it(READER, enquiry, eml(new_id()))
+        self.assertEqual((answer["result"], answer["reason"]), ("refused", "caller_not_permitted"))
+
+    def test_the_already_filed_answer_names_the_place_only_to_someone_who_may_read_it(self):
+        enquiry, other = mk_enquiry(USER, mk_firm()), mk_enquiry(USER, mk_firm())
+        msg_id = new_id()
+        file_it(USER, enquiry, eml(msg_id))
+        answer = file_it(USER, other, eml(msg_id))
+        self.assertEqual(answer["location"]["id"], enquiry, "a person who may read the enquiry is told")
 
     def test_api_accounts_cannot_file(self):
         enquiry = mk_enquiry(ADMIN, mk_firm())
@@ -374,22 +417,38 @@ class TestE6Search(unittest.TestCase):
         name = ADMIN.call("GET", f"Opportunity/{enquiry}")["name"]
         mine = USER.call("GET", "EmailFiling/enquiries", params={"q": name})["enquiries"]
         self.assertEqual([e["id"] for e in mine], [enquiry])
+        self.assertEqual(LIMITED.call("GET", "EmailFiling/enquiries", params={"q": name})["enquiries"], [], "may read, may not edit: not offered")
         self.assertEqual(READER.call("GET", "EmailFiling/enquiries", params={"q": name})["enquiries"], [])
         self.assertEqual(USER.call("GET", "EmailFiling/enquiries", params={"q": "a"})["enquiries"], [], "a one-letter search lists nothing")
 
 
 class TestE7TheKey(unittest.TestCase):
-    def test_the_filing_key_cannot_be_set_or_changed_through_the_ordinary_email_api(self):
-        made = USER.create("Email", {"name": PREFIX + "plain " + token(), "status": "Archived", "filedKey": "f" * 64,
-                                     "parentType": "Opportunity", "parentId": mk_enquiry(USER, mk_firm())})
-        self.assertIn(ADMIN.call("GET", f"Email/{made['id']}").get("filedKey"), (None, ""), "ignored on create")
-        enquiry = mk_enquiry(USER, mk_firm())
-        filed = file_it(USER, enquiry, eml(new_id()))
+    def test_the_ordinary_email_route_is_the_platforms_and_never_carries_a_filing_key(self):
+        parent = mk_enquiry(USER, mk_firm())
+        body = {"name": PREFIX + "plain " + token(), "status": "Archived", "from": "direct@" + DOMAIN, "to": "fiona@firm.example.test",
+                "dateSent": "2026-11-30 09:15:00", "parentType": "Opportunity", "parentId": parent}
+        # Recorded boundary: the platform lets a standard user create an Email only from one of their own addresses (CheckFromAddress), so
+        # the ordinary route cannot be used to plant a message "from" someone else. An administrator may create any email.
+        self.assertEqual(status_of(lambda: USER.create("Email", body)), 403)
+        made = ADMIN.create("Email", body)
+        self.assertIn(ADMIN.call("GET", f"Email/{made['id']}").get("filedKey"), (None, ""), "a directly created email has no filing key")
+        outcome = {}
+
+        def create():
+            outcome["id"] = ADMIN.create("Email", dict(body, name=PREFIX + "keyed " + token(), filedKey="f" * 64))["id"]
+
+        code = status_of(create)
+        self.assertIn(code, (200, 403), "a payload that carries the key is refused, or the key is ignored")
+        if code == 200:
+            self.assertIn(ADMIN.call("GET", f"Email/{outcome['id']}").get("filedKey"), (None, ""))
+
+    def test_the_filing_key_never_changes_once_set(self):
+        filed = file_it(USER, mk_enquiry(USER, mk_firm()), eml(new_id()))
         key = ADMIN.call("GET", f"Email/{filed['emailId']}")["filedKey"]
         self.assertRegex(key, r"^[0-9a-f]{64}$")
         for client in (USER, ADMIN):
-            client.call("PUT", f"Email/{filed['emailId']}", data={"filedKey": "0" * 64})
-            self.assertEqual(ADMIN.call("GET", f"Email/{filed['emailId']}")["filedKey"], key, "ignored on update")
+            self.assertIn(status_of(lambda: client.call("PUT", f"Email/{filed['emailId']}", data={"filedKey": "0" * 64})), (200, 403))
+            self.assertEqual(ADMIN.call("GET", f"Email/{filed['emailId']}")["filedKey"], key, "the key never changes")
 
 
 if __name__ == "__main__":

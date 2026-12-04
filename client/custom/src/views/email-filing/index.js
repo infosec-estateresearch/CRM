@@ -157,7 +157,7 @@ define('custom:views/email-filing/index', ['view'], function (Dep) {
                 })
             ).appendTo(body);
             $('<p style="margin-top:10px">Or choose a .eml file from your computer (up to 1 MB):</p>').appendTo(body);
-            $('<input type="file" accept=".eml,message/rfc822" data-name="file">').on('change', function () {
+            $('<input type="file" accept=".eml,message/rfc822" data-name="fileInput">').on('change', function () {
                 var file = this.files && this.files[0];
 
                 if (!file) {

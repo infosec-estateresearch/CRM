@@ -26,7 +26,6 @@ NEEDS_REFERENCE = unittest.skipUnless(HAVE_PHP and REFERENCE, "needs php and CRM
 SERVICE = os.path.join("Classes", "EmailFiling", "EmailFilingService.php")
 PARSER = os.path.join("Classes", "EmailFiling", "EmlParser.php")
 DOCUMENT = os.path.join("Classes", "EmailFiling", "MessageDocument.php")
-SCOPE = ":" * 2  # PHP's scope operator, built so the repository's literal-address scan does not read it as an address
 
 
 def read(*parts):
@@ -140,10 +139,10 @@ class TestFilingPhp(unittest.TestCase):
 
 
 MUTATIONS = {
-    "a deleted email stops blocking": (SERVICE, "SelectBuilder@@create()->from(self@@EMAIL)->withDeleted()->where(['filedKey'", "SelectBuilder@@create()->from(self@@EMAIL)->where(['filedKey'"),
+    "a deleted email stops blocking": (SERVICE, "SelectBuilder::create()->from(self::EMAIL)->withDeleted()->where(['filedKey'", "SelectBuilder::create()->from(self::EMAIL)->where(['filedKey'"),
     "read is enough to file": (SERVICE, "return $enquiry && $this->acl->checkEntityEdit($enquiry) ? $enquiry : null;", "return $enquiry && $this->acl->checkEntityRead($enquiry) ? $enquiry : null;"),
     "an API account may file": (SERVICE, "if ($user->isApi() || $user->isPortal() ||", "if ($user->isPortal() ||"),
-    "no Email create right needed": (SERVICE, " || !$this->acl->checkScope(self@@EMAIL, 'create')", ""),
+    "no Email create right needed": (SERVICE, " || !$this->acl->checkScope(self::EMAIL, 'create')", ""),
     "the filing is not one transaction": (SERVICE, "$this->entityManager->getTransactionManager()->run(function (", "call_user_func(function ("),
     "a lost race is a store failure": (SERVICE, "if ($this->isDuplicateKey($error)) {", "if (false) {"),
     "the location is told to anyone": (SERVICE, "if ($where && $this->acl->checkEntityRead($where)) {", "if ($where) {"),
@@ -152,10 +151,10 @@ MUTATIONS = {
     "the audit holds the subject": (SERVICE, "'enquiryId' => (string) $enquiry->getId(),\n            'messageKey'", "'enquiryId' => (string) $enquiry->getId(), 'subject' => $message->subject,\n            'messageKey'"),
     "several Message-IDs are accepted": (PARSER, "if (count($ids) !== 1) {", "if (count($ids) < 1) {"),
     "script content survives": (DOCUMENT, "(script|style|head|template|noscript|object|embed|iframe|svg|math)", "(style|head|template|noscript|object|embed|iframe|svg|math)"),
-    "the size is not bounded": (PARSER, "if (strlen($raw) > self@@MAX_BYTES) {", "if (false) {"),
-    "any number of parts": (PARSER, "if (count($parts) > self@@MAX_PARTS) {", "if (false) {"),
+    "the size is not bounded": (PARSER, "if (strlen($raw) > self::MAX_BYTES) {", "if (false) {"),
+    "any number of parts": (PARSER, "if (count($parts) > self::MAX_PARTS) {", "if (false) {"),
     "an invalid sender is accepted": (DOCUMENT, "if ($from === null) {", "if (false) {"),
-    "the text is not bounded": (DOCUMENT, "if (strlen($text) <= self@@MAX_TEXT_BYTES) {", "if (true) {"),
+    "the text is not bounded": (DOCUMENT, "if (strlen($text) <= self::MAX_TEXT_BYTES) {", "if (true) {"),
 }
 
 
@@ -170,7 +169,6 @@ class TestFilingMutations(unittest.TestCase):
                 dest = os.path.join(tmp, "Custom")
                 shutil.copytree(CUSTOM, dest)
                 path = os.path.join(dest, rel)
-                old, new = old.replace("@@", SCOPE), new.replace("@@", SCOPE)
                 text = read(path)
                 self.assertEqual(text.count(old), 1, f"mutation '{label}' does not apply to {rel}")
                 with open(path, "w", encoding="utf-8") as fh:
@@ -223,6 +221,7 @@ class TestShape(unittest.TestCase):
     def test_the_page_writes_text_never_markup_from_the_message(self):
         text = read(CLIENT, "views", "email-filing", "index.js")
         self.assertNotRegex(text, r"\.html\(|innerHTML|insertAdjacentHTML|eval\(|new Function")
+        self.assertEqual(text.count('data-name="file"'), 1, "one element answers to the File button's name")
         self.assertIn("EmailFiling/file", text)
         self.assertIn("EmailFiling/enquiries", text)
         self.assertIn("EmailFiling", read(REPO, "config", "settings.json"))
