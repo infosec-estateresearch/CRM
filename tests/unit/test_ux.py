@@ -124,7 +124,8 @@ class TestFirmScreen(unittest.TestCase):
         for name in ("name", "parent", "billingAddress", "firmGroup"):
             self.assertIn(name, small)
         group = names(load("layouts", "FirmGroup", "detailSmall.json"))
-        self.assertEqual(sorted(group), ["description", "name"])  # the status and successor are not asked on creation
+        # the status and successor are not asked on creation; the note says a saved group is permanent (CRM-IDINT-002)
+        self.assertEqual(sorted(group), ["description", "name", "permanenceNote"])
 
     def test_the_contact_firms_field_and_the_group_field_are_wired(self):
         field = load("metadata", "entityDefs", "Contact.json")["fields"]["accounts"]

@@ -1753,6 +1753,9 @@ def ux_new_firm_in_modal(c, label, mode):
         group_name = name(c, label + "NewGroup")
         m.locator(".field[data-name=firmGroup] [data-action=createLink]").first.click(timeout=STEP_MS)
         ux_modals(c, 2)
+        note = ux_modal(c).locator(".field[data-name=permanenceNote]").inner_text()
+        if "permanent" not in note or "never deleted" not in note or "cancel" not in note:
+            raise RuntimeError("the new-group window does not say that a saved group is permanent")
         ux_modal(c).locator("input[data-name=name]").fill(group_name)
         ux_modal(c).locator("button[data-name=save]").click(timeout=STEP_MS)
         ux_modals(c, 1)

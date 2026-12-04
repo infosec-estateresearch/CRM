@@ -251,7 +251,8 @@ class TestHeadOfficeLoops(unittest.TestCase):
                 # (a is below b, b is below c: c below a would close the ring)
                 self.assertEqual(status(lambda: client.call("POST", f"Account/{a}/branches", data={"id": c})), 400)
                 self.assertEqual(status(lambda: client.call("POST", f"Account/{a}/branches", data={"id": a})), 400)
-                self.assertEqual(status(lambda: client.call("POST", f"Account/{c}/parent", data={"id": a})), 400)
+                # (the platform offers no link route for a firm's own head-office link: it is refused outright)
+                self.assertIn(status(lambda: client.call("POST", f"Account/{c}/parent", data={"id": a})), (400, 403, 404, 405))
                 self.assertIsNone(get("Account", c).get("parentId"))
                 # a branch that is no ancestor is still attachable by the same routes
                 lone = firm(client)

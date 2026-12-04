@@ -121,3 +121,26 @@ Paths are under `application/Espo/` of the pinned reference; `tests/unit/test_pl
 | `entityDefs.<Entity>.repositoryClassName` selects the repository; the relation object returned by `getRelation` (`RDBRelation`, not final) carries every relate, unrelate and mass relate | `Core/ORM/ClassNameProvider.php`, `ORM/Repository/RDBRepository.php`, `ORM/Repository/RDBRelation.php` |
 | `entityAcl.<Entity>.systemWriteForbidden` is read by the system restriction used by the script record and entity functions and by CSV import; it does not restrict the record API | `Core/Acl/SystemRestriction.php`, `Core/Formula/Utils/EntityUtil.php`, `Tools/Import/Import.php` |
 | A script addition to the link list of the record in hand is persisted by that record's save | `Core/FieldProcessing/Relation/LinkMultipleSaver.php` |
+
+## 9. CRM-IDINT-002: two narrow corrections (development)
+
+Found while building CRM-UX-001, and corrected before any Salesforce sync write. This does not reopen the identity project: every control above is unchanged and none gains an exemption.
+
+**A. No new link from a contact to a retired or superseded firm.**
+
+- **Refused:** a *new* firm link, or a new primary firm, to a firm whose status is retired or superseded. The refusal is a 400 and nothing changes (and no audit record is written for it).
+- **Routes:** a contact create or edit (`accountId`, `accountsIds`); the link routes from either side (`Contact/{id}/accounts`, `Account/{id}/contacts`, `Account/{id}/contactsPrimary`, including a list of ids); and, as a backstop that runs inside the change's own transaction, any other relate (`IdentityGuard::linkChanged`). Mass relate is already refused. A contact import is already refused (`import` option); the importer's own create request (`POST Contact` with the Salesforce id) is refused the same way and the loader records it as `write_rejected`.
+- **How:** the firm is read with a row lock (`FOR UPDATE`) inside the transaction, so a retirement made at the same moment waits and is seen.
+- **History is kept:** links the contact already has stay whatever the firm's status becomes. Other edits, the same list saved again, unlinking, moving the primary away from a retired firm, and retiring or superseding a firm that has contacts are all still allowed. Nothing is substituted: a refused link never becomes a link to the successor.
+- **Controlled resolution:** unlink the retired firm; set another linked, active firm as primary; or reactivate the firm (an audited status change).
+- **Not changed:** enquiries (the Architect's direction named contacts only).
+
+**B. No self-parenting and no head-office loop.**
+
+- **Refused:** `parentId` equal to the firm itself, or any head office whose chain above leads back to the firm (or into a loop already there), by a firm edit and by the branches link route. Clearing a head office is always allowed. The firm that is a new record cannot loop.
+- **Concurrency:** the firm's own row is locked first and every firm on the chain is read with a locking read, inside the change's transaction. Two changes made at the same moment that would together make a loop are taken one after the other (the second sees the first) or one is stopped by a deadlock. A deadlock (or lock timeout, or the platform's "no active transaction" that follows the database ending a deadlock victim) is answered 409 "Another change to the same firms was in progress ... Try again", never a server error. Proved by live rounds of two and of three simultaneous changes (`TestConcurrentChanges`).
+- **Audited single-record changes are unchanged:** one `parentFirm` audit record for each real change.
+
+**Existing anomalies are reported, not repaired.** `php command.php identity-anomalies [--ids]` (run in the application container) prints the number of self-parent firms, firms whose head-office chain loops or leads into a loop, and contacts linked to retired or superseded firms, with record identifiers only on request. It writes nothing. A firm that only leads into an existing loop cannot be given a new head office until the loop is resolved by hand; that is deliberate.
+
+**Evidence and limits.** PHP harness: 65 new cases (`identity_expected.txt`); live: `tests/acceptance/test_identity_fix_live.py`. Not proved: behaviour under sustained load, or on a database other than the development one; the deadlock rate under heavy concurrent editing (a deadlock is a retryable refusal, not a failure of the rule).
