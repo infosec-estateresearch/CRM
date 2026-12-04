@@ -2080,7 +2080,9 @@ def j12_preview_and_cancel(c):
         return "not offered", "SyncRun", None, None
     sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
     sync_start(c, p, "full")
-    sync_wait(c, p, "[data-name=runPanel] button[data-action=cancelRun]")
+    # Cancel is offered while a preview waits for the processor, but the processor may take it first (the server then
+    # refuses the cancel); so cancel the finished preview, which only the administrator can move on.
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
     p.click("[data-name=runPanel] button[data-action=cancelRun]")
     sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Cancelled")
     if sync_runs(c)[0]["status"] != "cancelled":
@@ -2093,8 +2095,6 @@ def j12_review_confirm_apply(c):
     if p is None:
         return "not offered", "SyncRun", None, None
     sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
-    before = len(c.admin.call("GET", "BusinessAudit", params={"maxSize": 200, "where[0][type]": "startsWith",
-                                                              "where[0][attribute]": "kind", "where[0][value]": "sync"})["list"])
     sync_start(c, p, "full")
     sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
     rows = sync_rows(p, "runPanel")
@@ -2113,11 +2113,15 @@ def j12_review_confirm_apply(c):
                                                     "where[0][value]": "Browser Sync Firm"})["list"]
     if not created:
         raise RuntimeError("the applied sync created no firm")
-    after = c.admin.call("GET", "BusinessAudit", params={"maxSize": 200, "where[0][type]": "startsWith",
-                                                         "where[0][attribute]": "kind", "where[0][value]": "sync"})["list"]
-    kinds = {a["kind"] for a in after}
-    if len(after) - before < 4 or not {"syncPreviewRequested", "syncPreviewReady", "syncConfirmed", "syncApplyStarted", "syncRunCompleted"} <= kinds:
-        raise RuntimeError(f"the sync was not audited step by step: {sorted(kinds)}")
+    def audited(run_id):
+        rows = c.admin.call("GET", "BusinessAudit", params={"maxSize": 50, "where[0][type]": "equals", "where[0][attribute]": "recordId",
+                                                              "where[0][value]": run_id})["list"]
+        return sorted(r["kind"] for r in rows)
+
+    if audited(run["previewRunId"]) != ["syncPreviewReady", "syncPreviewRequested"]:
+        raise RuntimeError(f"the preview was not audited step by step: {audited(run['previewRunId'])}")
+    if audited(run["id"]) != ["syncApplyStarted", "syncConfirmed", "syncRunCompleted"]:
+        raise RuntimeError(f"the apply was not audited step by step: {audited(run['id'])}")
     return "performed", "SyncRun", None, None
 
 
