@@ -193,6 +193,21 @@ delete them: not an administrator, not the ER User role (which cannot read them 
 The platform's own sign-in log (`AuthLogRecord`, kept 13 months, release settings) also shows each sign-in, with its denial
 reason. Neither holds a password: the application stores only the platform's hash, never the text.
 
+### Second factor deferred on the development stack (Product Owner's instruction, 2026-12-04)
+
+For the Product Owner's walkthrough on `crm-dev` only, the authenticator is left for later. `scripts/second_factor_deferral.sh dev on`
+sets the configuration key `crmSecondFactorDeferred` to the boolean `true` (and `off` sets it back; `status` reads it). While it
+is true an account is clear as soon as its temporary password has been changed; an authenticator can still be enrolled
+and is then asked for. Everything else in this section holds: passwords of at least 14 characters, a temporary password
+still restricts the account to the set-up screens, no emailed recovery. The "set up two-factor" dialog, which cannot be
+dismissed and does not offer the password change, is not shown while the key is on; each refused request says how to
+change the password instead.
+
+It cannot be set from the settings screen or any API (it is not a field of any entity), it is **not** in
+`config/release-settings.json`, whose second-factor pins are unchanged, and the beta release script sets it to
+`false` and reads it back (`apply_release_settings`). Switching it off, or deploying beta, restores the rule above
+without any other step. Recorded in `RELEASE-ASSURANCE-CHECKLIST.md` (R-16) as something to turn off before beta.
+
 ### Recovery (a lost password or authenticator, including the last administrator)
 
 Recovery needs control of the host; there is no network route to it. It uses the platform's own console inside the

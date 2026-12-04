@@ -35,5 +35,15 @@
         "route": "/SalesforceSync/:action",
         "method": "post",
         "actionClassName": "Espo\\Custom\\Classes\\Sync\\Api\\SyncRoute"
+    },
+    {
+        "route": "/EmailFiling/:action",
+        "method": "get",
+        "actionClassName": "Espo\\Custom\\Classes\\EmailFiling\\Api\\EmailFilingRoute"
+    },
+    {
+        "route": "/EmailFiling/:action",
+        "method": "post",
+        "actionClassName": "Espo\\Custom\\Classes\\EmailFiling\\Api\\EmailFilingRoute"
     }
 ]

@@ -2192,6 +2192,131 @@ def j12_conflict_review(c):
     return "performed", "SyncRun", None, None
 
 
+def ef_page(c):
+    """The File email page, or None when it is not offered (every step opens it from a blank page)."""
+    if open_screen(c, "EmailFiling", "[data-name=emailFiling] [data-name=useSample]") == "denied":
+        return None
+    return c.page
+
+
+def ef_enquiry(c):
+    import datetime
+    import secrets
+    close = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
+    me = c.admin.call("GET", "App/user")["user"]["id"]
+    name = f"Browser Filing {c.tag} {secrets.token_hex(3)}"
+    record = c.admin.create("Opportunity", {"name": name, "closeDate": close, "amount": 1, "assignedUserId": me})
+    return record["id"], name
+
+
+def ef_choose(c, p, sample, enquiry_name, same_id=False):
+    p.select_option("[data-name=sample]", str(sample))
+    if same_id:
+        p.check("[data-name=again]")
+    p.click("[data-name=useSample]")
+    p.wait_for_selector("text=Selected: Sample", timeout=STEP_MS)
+    if not p.locator("[data-name=results] input[name=enquiry]").count():
+        p.fill("[data-name=search]", enquiry_name)
+        p.click("[data-name=find]")
+        p.locator("[data-name=results] input[name=enquiry]").first.wait_for(timeout=STEP_MS)
+        p.locator("[data-name=results] input[name=enquiry]").first.click()
+
+
+def ef_file(c, p):
+    p.wait_for_selector("[data-name=file]:not([disabled])", timeout=STEP_MS)
+    p.click("[data-name=file]")
+    p.locator("[data-name=outcome]").first.wait_for(timeout=STEP_MS)
+    return p.inner_text("[data-name=outcome]")
+
+
+def ef_emails(c, enquiry_id):
+    return c.admin.call("GET", "Email", params={"maxSize": 20, "where[0][type]": "equals", "where[0][attribute]": "parentId",
+                                                "where[0][value]": enquiry_id})["list"]
+
+
+def j13_page_and_tab(c):
+    p = ef_page(c)
+    if p is None:
+        raise RuntimeError("the File email page is not offered to a signed-in person")
+    text = p.inner_text("[data-name=emailFiling]")
+    for needle in ("File an email against an enquiry", "1. Choose the email", "2. Choose the enquiry", "3. File it", "does not connect to Outlook"):
+        if needle not in text:
+            raise RuntimeError(f"the File email page does not say '{needle}'")
+    if not p.locator("a[href='#EmailFiling']").count():
+        raise RuntimeError("the File email tab is missing from the navigation")
+    return "performed", "Email", None, None
+
+
+def j13_file_a_message(c):
+    p = ef_page(c)
+    enquiry, name = ef_enquiry(c)
+    ef_choose(c, p, 0, name)
+    said = ef_file(c, p)
+    if "Filed." not in said or name not in said:
+        raise RuntimeError(f"filing did not say it was filed on the enquiry: {said}")
+    stored = ef_emails(c, enquiry)
+    if len(stored) != 1 or stored[0]["status"] != "Archived" or stored[0]["isHtml"]:
+        raise RuntimeError(f"the filed email is not one archived plain email on the enquiry: {stored}")
+    return "performed", "Email", stored[0]["id"], None
+
+
+def j13_same_message_twice(c):
+    p = ef_page(c)
+    enquiry, name = ef_enquiry(c)
+    ef_choose(c, p, 0, name)
+    if "Filed." not in ef_file(c, p):
+        raise RuntimeError("the first filing did not file")
+    ef_choose(c, p, 0, name, same_id=True)
+    said = ef_file(c, p)
+    if "Already filed." not in said or "no copy was made" not in said:
+        raise RuntimeError(f"the second filing did not say it was already filed: {said}")
+    if len(ef_emails(c, enquiry)) != 1:
+        raise RuntimeError("a second copy of the email exists")
+    return "performed", "Email", None, None
+
+
+def j13_message_without_an_id_is_refused(c):
+    p = ef_page(c)
+    enquiry, name = ef_enquiry(c)
+    ef_choose(c, p, 4, name)
+    said = ef_file(c, p)
+    if "Not filed." not in said or "Message-ID" not in said:
+        raise RuntimeError(f"the refusal does not explain itself: {said}")
+    if ef_emails(c, enquiry):
+        raise RuntimeError("a refused message was stored")
+    return "performed", "Email", None, None
+
+
+def j13_unknown_sender_creates_no_contact(c):
+    p = ef_page(c)
+    enquiry, name = ef_enquiry(c)
+    before = c.admin.call("GET", "Contact", params={"maxSize": 1})["total"]
+    ef_choose(c, p, 1, name)
+    if "Filed." not in ef_file(c, p):
+        raise RuntimeError("a message from an unknown sender was not filed")
+    if c.admin.call("GET", "Contact", params={"maxSize": 1})["total"] != before:
+        raise RuntimeError("filing created a contact")
+    return "performed", "Email", None, None
+
+
+def j13_html_and_attachment_are_disclosed(c):
+    p = ef_page(c)
+    enquiry, name = ef_enquiry(c)
+    ef_choose(c, p, 2, name)
+    said = ef_file(c, p)
+    if "Filed." not in said or "formatting was removed" not in said:
+        raise RuntimeError(f"an HTML-only message was not disclosed as reduced to text: {said}")
+    ef_choose(c, p, 3, name)
+    said = ef_file(c, p)
+    if "Filed." not in said or "attachment(s) were not filed" not in said:
+        raise RuntimeError(f"an attachment was not disclosed as left out: {said}")
+    for email in ef_emails(c, enquiry):
+        body = c.admin.call("GET", f"Email/{email['id']}")
+        if "<script" in (body.get("body") or "") or "alert(1)" in (body.get("body") or "") or body.get("hasAttachment"):
+            raise RuntimeError("something active or an attachment was stored")
+    return "performed", "Email", None, None
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -2238,4 +2363,8 @@ JOURNEY_STEPS = {
     "J12": {"entry-and-page": j12_entry_and_page, "preview-and-cancel": j12_preview_and_cancel,
             "review-confirm-apply": j12_review_confirm_apply, "second-preview-is-empty": j12_second_preview_is_empty,
             "conflict-review": j12_conflict_review},
+    "J13": {"page-and-tab": j13_page_and_tab, "file-a-message": j13_file_a_message, "same-message-twice": j13_same_message_twice,
+            "message-without-an-id-is-refused": j13_message_without_an_id_is_refused,
+            "unknown-sender-creates-no-contact": j13_unknown_sender_creates_no_contact,
+            "html-and-attachment-are-disclosed": j13_html_and_attachment_are_disclosed},
 }

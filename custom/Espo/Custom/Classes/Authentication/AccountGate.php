@@ -55,7 +55,7 @@ class AccountGate implements OnLogin
             $request->getResourcePath(),
             (string) $user->getId(),
             $this->bodyUserId($request),
-            $this->state->settingsHold(),
+            $this->state->securityRoutesOpen(),
             $request->hasQueryParam('entryPoint')
         );
 
@@ -65,7 +65,9 @@ class AccountGate implements OnLogin
             // restricted account's screen makes several refused requests at once, which would lock the address
             // (every account behind it) out for a minute. This request was signed in correctly; it is only refused.
             throw new ServiceUnavailable(
-                'This account must change its temporary password and set up its second factor first.',
+                $this->state->deferred()
+                    ? 'This account must change its temporary password first: open the Home page and choose Change password.'
+                    : 'This account must change its temporary password and set up its second factor first.',
                 403
             );
         }

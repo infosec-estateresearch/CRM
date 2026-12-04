@@ -33,7 +33,9 @@
             "syncRunPartial": "Sync partly applied",
             "syncRunFailed": "Sync failed",
             "syncRunInterrupted": "Sync interrupted",
-            "syncCancelled": "Sync cancelled"
+            "syncCancelled": "Sync cancelled",
+            "emailFiled": "Email filed",
+            "emailFilingRefused": "Email filing refused"
         }
     }
 }

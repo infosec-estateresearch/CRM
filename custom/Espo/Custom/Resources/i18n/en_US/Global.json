@@ -5,7 +5,8 @@
         "IdentityAudit": "Identity Audit",
         "FirmGroup": "Firm Group",
         "SyncRun": "Sync run",
-        "SyncSource": "Sync source"
+        "SyncSource": "Sync source",
+        "EmailFiling": "File email"
     },
     "scopeNamesPlural": {
         "Opportunity": "Enquiries",
@@ -13,6 +14,7 @@
         "IdentityAudit": "Identity Audit",
         "FirmGroup": "Firm Groups",
         "SyncRun": "Sync runs",
-        "SyncSource": "Sync sources"
+        "SyncSource": "Sync sources",
+        "EmailFiling": "File email"
     }
 }
