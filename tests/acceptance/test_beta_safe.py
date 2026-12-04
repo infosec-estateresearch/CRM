@@ -4,7 +4,7 @@ Run against a live crm-beta, as root, from the unpacked release:
 
     export CRM_BASE_URL=http://127.0.0.1:<CRM_BETA_APP_PORT>
     export CRM_BETA_SAFE_KEY_FILE=/root/crm-beta-import-key.env
-    export CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...   # for the role check
+    export CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...   # for the role check
     python3 -m unittest discover -s tests/acceptance -p test_beta_safe.py -v
 
 The module is skipped unless both are set. The API key is read from the file
@@ -14,9 +14,9 @@ bits, holding NAME=value lines with exactly one of CRM_IMPORT_API_KEY (the file
 scripts/provision_access.py writes) or CRM_LOAD_API_KEY (load.env). The key is
 sent as X-Api-Key and is never printed.
 
-The role check alone (CRM-009-G) reads as the EspoCRM admin: Role is an
-administration entity, so no API-key user can read it. The admin credentials
-come from CRM_ADMIN_USERNAME / CRM_ADMIN_PASSWORD in the environment (which
+The role check alone (CRM-009-G) reads as the administrator tooling account (er-tooling,
+CRM-ACC-001B): Role is an administration entity, so no API-key user can read it. Its
+secret is in a private file; the account and file come from CRM_TOOL_USERNAME / CRM_TOOL_SECRET_FILE in the environment (which
 deploy_release.sh requires and passes in); if either is missing the role check
 fails, it never skips. AdminRoleReader sends GET only, and only to Role; the
 credentials are never printed, logged, put in argv or kept beyond the role
@@ -143,13 +143,14 @@ class AdminRoleReader(ReadOnlyClient):
 
 
 def admin_reader_from_env(environ=None, transport=None):
+    """The reader of Role: the named tooling account of the administrator kind (CRM-ACC-001B item 9), whose secret is
+    in a private file. Role is readable by an administrator only."""
     environ = os.environ if environ is None else environ
-    username = environ.get(crm_api.ENV_USERNAME, "")
-    password = environ.get(crm_api.ENV_PASSWORD, "")
-    if not username or not password:
-        raise BetaSafeError(f"{crm_api.ENV_USERNAME} and {crm_api.ENV_PASSWORD} must be set "
-                            "(Role is readable by the admin only)")
-    return AdminRoleReader(environ.get(crm_api.ENV_BASE_URL, ""), username, password, transport)
+    try:
+        username, secret = crm_api.credentials_from_env(environ)
+    except crm_api.ConfigError as err:
+        raise BetaSafeError(f"{err} (Role is readable by an administrator account only)") from None
+    return AdminRoleReader(environ.get(crm_api.ENV_BASE_URL, ""), username, secret, transport)
 
 
 def client_from_env(environ=None, transport=None):

@@ -4,7 +4,7 @@ Run against the crm-dev stack with the CRM-003 customisation deployed, from the
 repository root:
 
     export CRM_BASE_URL=http://<CRM_BIND_IP>:8180
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...     # never stored
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...     # never stored
     export CRM_ACCESS_OUTPUT_DIR=/root/crm-003-acceptance     # existing directory, mode 0700
     python3 -m unittest discover -s tests/acceptance -p test_access.py -v
 
@@ -34,33 +34,35 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 
+import account_setup  # noqa: E402
 import crm_api  # noqa: E402
 import provision_access  # noqa: E402
 import provision_users  # noqa: E402
 
 ENV_OUTPUT_DIR = "CRM_ACCESS_OUTPUT_DIR"
-REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_PASSWORD, ENV_OUTPUT_DIR)
+REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_SECRET_FILE, ENV_OUTPUT_DIR)
 
 STAFF, INTAKE, FORMER, LEAVER = "acc.staff", "acc.intake", "acc.former", "acc.leaver"
 USERS = [
     {"sfId": "ZZZACC000000001AAA", "userName": STAFF, "firstName": "Acceptance",
      "lastName": "Staff", "emailAddress": "acc.staff@example.test", "isActive": True,
-     "teams": ["Enquiries"], "roles": ["ER Staff"]},
+     "teams": ["Enquiries"], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000002AAA", "userName": INTAKE, "firstName": "Acceptance",
      "lastName": "Intake", "emailAddress": "acc.intake@example.test", "isActive": True,
-     "teams": ["Ancillary intake"], "roles": ["ER Intake"]},
+     "teams": ["Ancillary intake"], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000003AAA", "userName": FORMER, "firstName": "Acceptance",
      "lastName": "Former", "emailAddress": "acc.former@example.test", "isActive": False,
-     "teams": [], "roles": ["ER Staff"]},
+     "teams": [], "roles": ["ER User"]},
     {"sfId": "ZZZACC000000004AAA", "userName": LEAVER, "firstName": "Acceptance",
      "lastName": "Leaver", "emailAddress": "acc.leaver@example.test", "isActive": True,
-     "teams": ["Enquiries"], "roles": ["ER Staff"]},
+     "teams": ["Enquiries"], "roles": ["ER User"]},
 ]
 SF_IDS = {u["userName"]: u["sfId"] for u in USERS}
 
 ADMIN = None
 OUT = None
 PASSWORDS = {}
+SECRETS = {}  # each signed-in account's authenticator secret (CRM-ACC-001C: every human account has one)
 
 
 class CountingTransport(crm_api.UrllibTransport):
@@ -110,12 +112,27 @@ def provision_users_run(users, transport=None):
 
 
 def reset(user_name):
+    # A kept account already has its authenticator, and a password reset keeps it (the owner then signs in with the
+    # temporary password and a code). The suite no longer holds that secret, so the administrator removes the
+    # authenticator first (as docs/ACCESS.md section 4 describes) and the account is set up again from the start.
+    # Only the test's own synthetic account is touched.
+    record = user_record(user_name)
+    if (ADMIN.call("GET", f"UserSecurity/{record['id']}") or {}).get("auth2FA"):
+        ADMIN.call("PUT", f"UserSecurity/{record['id']}",
+                   data={"password": crm_api.credentials_from_env()[1], "auth2FA": False})
     csv_path = out_path(f"reset-{user_name}.csv")
     code, _, err = run_script(provision_users.main, [
         "dev", "--reset", SF_IDS[user_name], "--password-file", csv_path])
     if code != 0:
         raise AssertionError(f"--reset {user_name} failed: {err}")
-    PASSWORDS[user_name] = read_passwords(csv_path)[user_name]
+    onboard(user_name, read_passwords(csv_path)[user_name])
+
+
+def onboard(user_name, temporary):
+    """A new or reset account holds a temporary password: enrol its authenticator and choose its own password,
+    as its owner must (CRM-ACC-001C). From then on it signs in with the password and a code."""
+    PASSWORDS[user_name], SECRETS[user_name] = account_setup.onboard(
+        os.environ[crm_api.ENV_BASE_URL], user_name, temporary)
 
 
 def setUpModule():
@@ -136,7 +153,9 @@ def setUpModule():
     code, err, csv_path = provision_users_run(USERS)
     if code != 0:
         raise AssertionError(f"provision_users failed: {err}")
-    PASSWORDS.update(read_passwords(csv_path))
+    for name, temporary in read_passwords(csv_path).items():
+        if next(u for u in USERS if u["userName"] == name)["isActive"]:
+            onboard(name, temporary)
     for name in (STAFF, LEAVER):  # users kept from an earlier acceptance run
         if name not in PASSWORDS:
             reset(name)
@@ -144,7 +163,8 @@ def setUpModule():
 
 def client_for(user_name, password=None):
     return crm_api.EspoClient(os.environ[crm_api.ENV_BASE_URL], user_name,
-                              PASSWORDS[user_name] if password is None else password)
+                              PASSWORDS[user_name] if password is None else password,
+                              totp_secret=SECRETS.get(user_name))
 
 
 def sign_in_status(user_name, password=None):
@@ -259,8 +279,12 @@ class TestAccessAcceptance(unittest.TestCase):
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)
         self.assertEqual(ADMIN.call("GET", f"Account/{firm['id']}")["id"], firm["id"])
-        # CRM-IDINT-001: removing the enquiry no longer lets the firm go; an admin is refused too.
+        # CRM-AUDIT (changed from CRM-ACC-001A, which refused every enquiry deletion): an enquiry can now be
+        # soft-deleted, with one audit record (tests/acceptance/test_audit_live.py proves the record). A firm is still
+        # never deleted (CRM-IDINT-001), whether or not it has enquiries.
         ADMIN.delete("Opportunity", enquiry["id"])
+        # An administrator can still read a deleted record, flagged deleted; nobody else finds it.
+        self.assertTrue(ADMIN.call("GET", f"Opportunity/{enquiry['id']}").get("deleted"))
         with self.assertRaises(crm_api.ApiError) as ctx:
             ADMIN.delete("Account", firm["id"])
         self.assertEqual(ctx.exception.status, 403)

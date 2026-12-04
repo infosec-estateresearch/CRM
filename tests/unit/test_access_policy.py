@@ -39,15 +39,20 @@ HOOK_UNDER_TEST = os.environ.get("CRM_HOOK_UNDER_TEST", policy.HOOK_PATH)
 BROKEN_ACCESS = {
     "access_bad_staff_deletes_account.json": {"no_account_delete", "matches_work_order_table"},
     "access_bad_manager_deletes_account.json": {"no_account_delete", "matches_work_order_table"},
-    "access_bad_staff_edits_all_opportunity.json": {"staff_edits_own_opportunity",
+    "access_bad_staff_edits_all_opportunity.json": {"user_edits_all_opportunity",
                                                     "matches_work_order_table"},
-    "access_bad_intake_edits_own_opportunity.json": {"intake_edits_all_opportunity",
+    "access_bad_intake_edits_own_opportunity.json": {"user_edits_all_opportunity",
                                                      "matches_work_order_table"},
     "access_bad_import_deletes.json": {"import_never_deletes", "matches_work_order_table"},
     "access_bad_import_role_widened.json": {"import_api_only"},
+    # CRM-ACC-001B item 9: the read-only role of the reporting account
+    "access_bad_reader_creates.json": {"reader_changes_nothing", "matches_work_order_table"},
+    "access_bad_reader_exports.json": {"reader_changes_nothing"},
+    "access_bad_reader_held_by_import_user.json": {"reader_changes_nothing"},
     "access_bad_stream_not_read.json": {"stream_as_read", "matches_work_order_table"},
     "access_bad_invalid_level.json": {"known_levels", "matches_work_order_table"},
-    "access_bad_missing_scope.json": {"every_acl_scope_explicit", "matches_work_order_table"},
+    "access_bad_missing_scope.json": {"every_acl_scope_explicit", "user_cannot_edit_email",
+                                     "matches_work_order_table"},
     "access_bad_missing_lead.json": {"every_acl_scope_explicit", "unused_scopes_disabled",
                                      "matches_work_order_table"},
     "access_bad_unknown_scope.json": {"every_acl_scope_explicit", "matches_work_order_table"},
@@ -75,9 +80,13 @@ BROKEN_ACCESS = {
     "access_bad_opportunity_sfid_readable.json": {"sf_id_admin_only"},
     # CRM-005
     "access_bad_email_sfid_readable.json": {"sf_id_admin_only"},
-    "access_bad_staff_edits_email.json": {"staff_and_intake_cannot_edit_email",
+    "access_bad_staff_edits_email.json": {"user_cannot_edit_email",
                                           "matches_work_order_table"},
     "access_bad_manager_edits_task_sf_owner.json": {"sf_fields_read_only_for_people"},
+    # CRM-ACC-001A: the one human role may not delete enquiries or export
+    "access_bad_user_deletes_opportunity.json": {"user_cannot_delete_opportunity",
+                                                 "matches_work_order_table"},
+    "access_bad_user_exports.json": {"user_has_no_administrator_rights"},
     # CRM-003-F: Currency back on the five-action table (read all), refused by 10.0.12
     "access_bad_currency_all.json": {"level_scopes", "read_only_reference_scopes",
                                      "matches_work_order_table"},
@@ -158,11 +167,14 @@ class TestDeployedRoles(unittest.TestCase):
     def test_no_role_deletes_an_account(self):
         self.assertRule("no_account_delete")
 
-    def test_staff_edits_only_its_own_opportunities(self):
-        self.assertRule("staff_edits_own_opportunity")
+    def test_user_edits_all_opportunities(self):
+        self.assertRule("user_edits_all_opportunity")
 
-    def test_intake_edits_all_opportunities(self):
-        self.assertRule("intake_edits_all_opportunity")
+    def test_user_cannot_delete_opportunities(self):
+        self.assertRule("user_cannot_delete_opportunity")
+
+    def test_user_has_no_administrator_rights(self):
+        self.assertRule("user_has_no_administrator_rights")
 
     def test_import_never_deletes(self):
         self.assertRule("import_never_deletes")
@@ -170,14 +182,17 @@ class TestDeployedRoles(unittest.TestCase):
     def test_import_role_is_api_only(self):
         self.assertRule("import_api_only")
 
+    def test_reader_changes_nothing(self):
+        self.assertRule("reader_changes_nothing")
+
     def test_roles_match_the_work_order_table(self):
         self.assertRule("matches_work_order_table")
 
     def test_sf_id_hidden_from_human_roles(self):
         self.assertRule("sf_id_admin_only")
 
-    def test_staff_and_intake_cannot_edit_email(self):
-        self.assertRule("staff_and_intake_cannot_edit_email")
+    def test_user_cannot_edit_email(self):
+        self.assertRule("user_cannot_edit_email")
 
     def test_human_roles_cannot_edit_any_sf_field(self):
         self.assertRule("sf_fields_read_only_for_people")
@@ -245,7 +260,8 @@ class TestScopeSet(unittest.TestCase):
         self.assertFalse(set(policy.ACL_ENTITY_SCOPES) & set(policy.ACL_BOOLEAN_SCOPES))
         self.assertEqual(len(policy.ACL_SCOPES), len(set(policy.ACL_SCOPES)))
         self.assertEqual(set(policy.MAIN_SCOPES) | set(policy.READ_ONLY_SCOPES)
-                         | set(policy.UNUSED_SCOPES) | set(policy.ADMIN_MANAGED_SCOPES),
+                         | set(policy.UNUSED_SCOPES) | set(policy.ADMIN_MANAGED_SCOPES)
+                         | {"FirmGroup"} | set(policy.SYNC_SCOPES),  # CRM-FG-001: groups are managed by ER User, read by the others; CRM-SYNC-001: sync records, no role access
                          set(policy.ACL_ENTITY_SCOPES))
         self.assertEqual(set(policy.HUMAN_BOOLEAN), set(policy.ACL_BOOLEAN_SCOPES))
 
@@ -369,7 +385,13 @@ class TestBrokenFixtures(unittest.TestCase):
 # the enquiry contact-role column accepts the Salesforce roles. Any other key is refused.
 CORE_OVERRIDE_EXCEPTIONS = {("Contact", "opportunityRole"): {"audited", "options"},
                             # CRM-008: maxLength only, raised to 255 so the real Title fits.
-                            ("Contact", "title"): {"maxLength"}}
+                            ("Contact", "title"): {"maxLength"},
+                            # CRM-ACC-001B: the firm fields stay off the mass update screen (the server refuses them too).
+                            ("Contact", "account"): {"audited", "layoutMassUpdateDisabled"},
+                            # CRM-UX-001: the contact's Firms field is the custom view (search shows postcode, branch and group;
+                            # primary replacement is confirmed) with the + button that creates a missing firm.
+                            ("Contact", "accounts"): {"layoutMassUpdateDisabled", "view", "createButton"},
+                            ("Opportunity", "account"): {"layoutMassUpdateDisabled"}}
 
 
 def core_override_violations(entity, name, field):
@@ -380,6 +402,8 @@ def core_override_violations(entity, name, field):
     out = [f"{entity}.{name} overrides {k}" for k in sorted(set(field) - allowed)]
     if "audited" in field and field["audited"] is not True:
         out.append(f"{entity}.{name} audited must be true")
+    if "layoutMassUpdateDisabled" in field and field["layoutMassUpdateDisabled"] is not True:
+        out.append(f"{entity}.{name} layoutMassUpdateDisabled must be true")
     options = field.get("options")
     if "options" in field and not (isinstance(options, list) and all(isinstance(o, str) for o in options)):
         out.append(f"{entity}.{name} options must be a list of strings")
@@ -466,7 +490,7 @@ class TestMetadataConsistency(unittest.TestCase):
         self.assertTrue(set(os.listdir(os.path.join(RES, "layouts"))) <= {
             "User", "Account", "Contact", "Opportunity", "ServiceType",  # CRM-004 adds two
             "Call", "Meeting", "Task",  # CRM-005
-            "IdentityAudit"})  # CRM-IDINT-001
+            "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup"})  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
 
     def test_role_field_data_names_real_fields(self):
         defs = dict(self.defs, **{e: load_json(  # CRM-004 Opportunity, CRM-005 activities
@@ -497,8 +521,10 @@ class TestSettingsFile(unittest.TestCase):
 
     def test_settings_are_gbp_and_national_phone_numbers(self):
         settings = provision_access.load_settings()
-        self.assertEqual(settings, {"currencyList": ["GBP"], "defaultCurrency": "GBP",
-                                    "baseCurrency": "GBP", "phoneNumberInternational": False})
+        self.assertEqual({k: v for k, v in settings.items() if k != "tabList"},
+                         {"currencyList": ["GBP"], "defaultCurrency": "GBP",
+                          "baseCurrency": "GBP", "phoneNumberInternational": False})
+        self.assertIn("tabList", settings)  # CRM-ACC-001A item 3: the Admin section
 
     def test_settings_file_lives_in_config(self):
         self.assertEqual(os.path.relpath(provision_access.SETTINGS_FILE, REPO),
@@ -539,8 +565,20 @@ class TestHookFile(unittest.TestCase):
             os.path.join("Account", "RestrictDeleteWithEnquiries.php"),
             os.path.join("Email", "ProtectArchivedEmail.php"),
             os.path.join("IdentityAudit", "ProtectIdentityAudit.php"),
+            os.path.join("SecurityEvent", "ProtectSecurityEvent.php"),   # CRM-ACC-001C
+            os.path.join("BusinessAudit", "ProtectBusinessAudit.php"),   # CRM-AUDIT
+            os.path.join("Export", "BindRequester.php"),   # CRM-AUDIT: the requester of a scheduled export
+            os.path.join("Account", "FirmGroupBeforeSave.php"),   # CRM-FG-001: only the guarded move changes a firm's group
+            os.path.join("FirmGroup", "FirmGroupBeforeSave.php"), os.path.join("FirmGroup", "FirmGroupBeforeRemove.php"),
+            os.path.join("FirmGroup", "FirmGroupAfterRelate.php"), os.path.join("FirmGroup", "FirmGroupAfterUnrelate.php"),
+            os.path.join("FirmGroup", "FirmGroupAfterMassRelate.php"),   # CRM-FG-001: no hard delete, no link route
+            os.path.join("User", "PasswordEvents.php"),
+            os.path.join("UserData", "TwoFactorEvents.php"),
+            os.path.join("Opportunity", "AuditDelete.php"),  # CRM-AUDIT replaces ProtectFromDelete
             os.path.join("Opportunity", "RequireLossReason.php"),
-            os.path.join("Task", "PreserveSalesforceCompletedDate.php")]))
+            os.path.join("Task", "PreserveSalesforceCompletedDate.php"),
+            os.path.join("SyncRun", "ProtectSyncRun.php"), os.path.join("SyncSource", "ProtectSyncSource.php"),   # CRM-SYNC-001
+            os.path.join("Account", "ProtectSyncBase.php"), os.path.join("Contact", "ProtectSyncBase.php")]))   # CRM-SYNC-001: the baseline
 
     def test_braces_balance(self):
         code = policy._code(policy.load_hook())

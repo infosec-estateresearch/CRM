@@ -1,0 +1,7 @@
+{
+    "fields": {
+        "doNotFillAssignedUserIfNotRequired": {
+            "default": false
+        }
+    }
+}

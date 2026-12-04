@@ -13,7 +13,7 @@
 #   http://127.0.0.1:<CRM_BETA_APP_PORT> (beta has no default: CRM_BASE_URL
 #   must be set to it). Any other CRM_BASE_URL is refused.
 # Everything is refused before any request. export_csv.py checks both again.
-# Needs CRM_ADMIN_USERNAME and CRM_ADMIN_PASSWORD in the environment.
+# Needs CRM_TOOL_USERNAME and CRM_TOOL_SECRET_FILE in the environment.
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"

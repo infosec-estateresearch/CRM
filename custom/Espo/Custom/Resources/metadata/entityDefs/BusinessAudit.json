@@ -1,0 +1,106 @@
+{
+    "fields": {
+        "name": {
+            "type": "varchar",
+            "maxLength": 150
+        },
+        "occurredAt": {
+            "type": "datetime",
+            "required": true
+        },
+        "kind": {
+            "type": "enum",
+            "options": [
+                "exportCompleted",
+                "enquiryDeleted",
+                "enquiryRestored",
+                "syncPreviewRequested",
+                "syncPreviewReady",
+                "syncConfirmed",
+                "syncApplyStarted",
+                "syncRunCompleted",
+                "syncRunPartial",
+                "syncRunFailed",
+                "syncRunInterrupted",
+                "syncCancelled",
+                "emailFiled",
+                "emailFilingRefused"
+            ],
+            "isSorted": false
+        },
+        "actorId": {
+            "type": "varchar",
+            "maxLength": 64
+        },
+        "actorName": {
+            "type": "varchar",
+            "maxLength": 255
+        },
+        "entityType": {
+            "type": "varchar",
+            "maxLength": 100
+        },
+        "recordId": {
+            "type": "varchar",
+            "maxLength": 64
+        },
+        "recordName": {
+            "type": "varchar",
+            "maxLength": 255
+        },
+        "rowCount": {
+            "type": "int"
+        },
+        "detail": {
+            "type": "text",
+            "maxLength": 4000
+        },
+        "createdAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "modifiedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdBy": {
+            "type": "link",
+            "readOnly": true
+        },
+        "modifiedBy": {
+            "type": "link",
+            "readOnly": true
+        }
+    },
+    "links": {
+        "createdBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "modifiedBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        }
+    },
+    "collection": {
+        "orderBy": "occurredAt",
+        "order": "desc",
+        "textFilterFields": [
+            "recordName",
+            "actorName",
+            "entityType"
+        ]
+    },
+    "indexes": {
+        "recordId": {
+            "columns": [
+                "recordId"
+            ]
+        },
+        "occurredAt": {
+            "columns": [
+                "occurredAt"
+            ]
+        }
+    }
+}

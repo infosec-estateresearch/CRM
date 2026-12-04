@@ -1,0 +1,8 @@
+{
+    "ErmEmitAuditEvents": {
+        "name": "Emit audit event files",
+        "isSystem": true,
+        "scheduling": "* * * * *",
+        "jobClassName": "Espo\\Custom\\Classes\\Audit\\Events\\EmitAuditEvents"
+    }
+}

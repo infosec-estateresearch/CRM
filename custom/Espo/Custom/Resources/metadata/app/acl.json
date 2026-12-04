@@ -1,0 +1,7 @@
+{
+    "mandatory": {
+        "scopeLevel": {
+            "ActionHistoryRecord": false
+        }
+    }
+}

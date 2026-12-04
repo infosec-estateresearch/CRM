@@ -1,0 +1,8 @@
+{
+    "labels": {
+        "Salesforce Sync": "Salesforce Sync"
+    },
+    "descriptions": {
+        "salesforceSync": "Preview, confirm and review manual syncs from a sealed Salesforce extract."
+    }
+}

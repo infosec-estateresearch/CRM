@@ -3,5 +3,14 @@
         "merge": {
             "disabled": true
         }
-    }
+    },
+    "massActions": {
+        "delete": {
+            "disabled": true
+        },
+        "update": {
+            "implementationClassName": "Espo\\Custom\\Classes\\Identity\\MassAction\\MassUpdate"
+        }
+    },
+    "deletedRestorerClassName": "Espo\\Custom\\Classes\\Audit\\EnquiryRestorer"
 }

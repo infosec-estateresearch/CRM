@@ -1,0 +1,8 @@
+[
+    {"name": "name", "link": true},
+    {"name": "account", "width": 24},
+    {"name": "groupName", "notSortable": true, "width": 16},
+    {"name": "emailAddress", "notSortable": true, "width": 20},
+    {"name": "phoneNumber", "notSortable": true, "width": 14},
+    {"name": "assignedUser", "width": 18, "hidden": true}
+]

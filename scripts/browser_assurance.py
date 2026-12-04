@@ -44,6 +44,8 @@ APP_URL = "http://crm-app"
 PROOF_PATH = "/var/www/html/client/custom/crm-browser-proof.txt"
 PROOF_URL = "/client/custom/crm-browser-proof.txt"
 RUN_TIMEOUT = 38 * 60
+# The names, in the run's secrets, of every value a failure output must not show (CRM-ACC-001B item 17b).
+SECRET_KEYS = ("db", "db_root", "admin", "proof")
 # Environment of the runner containers: the only -e values admitted.
 RUN_ENV_OK = ("HOME=/tmp", "PYTHONDONTWRITEBYTECODE=1", "PYTHONPATH=/tmp/pydeps")
 RUN_TMPFS_OK = ("/tmp", "/tmp:exec,size=1g")
@@ -99,6 +101,8 @@ class Policy:
         raise RunError(f"docker command refused by policy: {' '.join(args[:3])}")
 
     def _compose(self, args):
+        if len(args) < 6:
+            raise RunError("compose command is incomplete: it needs -p, the project, -f, the file and a subcommand")
         if args[1:3] != ["-p", self.project] or args[3] != "-f" or \
                 os.path.realpath(args[4]) != os.path.realpath(os.path.join(self.run_dir, "compose.json")):
             raise RunError("compose is only used with this run's project and file")
@@ -108,7 +112,9 @@ class Policy:
             return
         if sub == "logs" and rest[:3] == ["--no-color", "--tail", "60"] and rest[3:] in (["crm-app"], ["crm-db"]):
             return
-        if sub == "exec" and rest[:1] == ["-T"] and "--privileged" not in rest:
+        # `exec` takes only the flag this command issues (-T), then the application service, then the command to run
+        # inside it: nothing that changes the user, the environment, the privileges or the working directory.
+        if sub == "exec" and rest[:2] == ["-T", "crm-app"] and len(rest) > 2 and not rest[2].startswith("-"):
             return
         raise RunError(f"compose {sub} not allowed")
 
@@ -196,13 +202,15 @@ class Policy:
 class Docker:
     def __init__(self, policy):
         self.policy = policy
+        self.secret_values = []  # the run's secrets, set once they exist; every failure text is redacted of them
 
     def __call__(self, *args, timeout=900, check=True, capture=True):
         self.policy.check(args)
         proc = subprocess.run(["docker", *args], stdout=subprocess.PIPE if capture else None,
                               stderr=subprocess.STDOUT if capture else None, text=True, timeout=timeout)
         if check and proc.returncode != 0:
-            raise RunError(f"docker {args[0]} failed ({proc.returncode}): {(proc.stdout or '')[-1500:]}")
+            raise RunError(f"docker {args[0]} failed ({proc.returncode}): "
+                           + redact(proc.stdout or "", self.secret_values)[-1500:])
         return proc
 
 
@@ -242,7 +250,9 @@ def compose_document(repo, project, subnet, secrets_):
                     {"type": "bind", "source": os.path.join(repo, "deploy", "apache", "crm-access.conf"),
                      "target": "/etc/apache2/conf-enabled/crm-access.conf", "read_only": True},
                 ],
-                "networks": {"crm-net": {"aliases": ["crm-app"]}},
+                # crm-app-alt: a second name for the same application, resolvable only on the run network
+                # (CRM-ACC-001A A2, journey step other-host-name).
+                "networks": {"crm-net": {"aliases": ["crm-app", "crm-app-alt"]}},
                 "healthcheck": base["crm-app"]["healthcheck"],
             },
         },
@@ -410,6 +420,8 @@ def run_command(args):
         sec = {k: secrets.token_urlsafe(24) for k in ("db", "db_root", "admin")}
         sec["admin_user"] = next(a["userName"] for a in accounts if a["kind"] == "administrator")
         nonce = secrets.token_hex(16)
+        sec["proof"] = nonce
+        docker.secret_values = _secret_values(sec)
         proof_sha = hashlib.sha256(nonce.encode()).hexdigest()
         # The run directory is private; it holds the Compose file with this run's own secrets.
         for attempt in range(5):
@@ -430,7 +442,7 @@ def run_command(args):
                 break
             if "overlap" not in (proc.stdout or "") or attempt == 4:
                 _start_logs(docker, compose, sec)
-                raise RunError("stack did not start: " + redact((proc.stdout or "")[-1500:], _secret_values(sec)))
+                raise RunError("stack did not start: " + redact(proc.stdout or "", _secret_values(sec))[-1500:])
             docker(*compose, "down", "-v", "--remove-orphans", "-t", "5")
         check_isolated(subnet)  # fail closed, before the runner container and any journey
         step("deploying the repository's custom code and release settings")
@@ -451,10 +463,7 @@ def run_command(args):
         for name, kind, value in _release_settings():
             docker(*app_exec, "su", "-s", "/bin/sh", "www-data", "-c",
                    f"cd /var/www/html && php bin/command config:set {name} {value} --type={kind}", timeout=300)
-        # The administration page loads a frame from the vendor site; this run has no external route.
-        # Disabled in this run's own stack only (views/admin/index, setting adminPanelIframeDisabled).
-        docker(*app_exec, "su", "-s", "/bin/sh", "www-data", "-c",
-               "cd /var/www/html && php bin/command config:set adminPanelIframeDisabled true --type=bool", timeout=300)
+        # adminPanelIframeDisabled comes from config/release-settings.json (CRM-ACC-001A item 14).
         # Runner packages: fetched hash-checked on a helper network, installed offline later.
         egress = f"{project}_egress"
         docker("network", "create", f"--label={LABEL}={project}", egress)
@@ -496,12 +505,12 @@ def run_command(args):
                       timeout=RUN_TIMEOUT, check=False)
         stop_watch.set()
         containers.remove(runner)
-        print(proc.stdout or "", file=sys.stderr)
+        print(redact(proc.stdout or "", docker.secret_values), file=sys.stderr)
         if proc.returncode != 0:
             failure = "runner reported a failed step or error (exit %d)" % proc.returncode
         _write_manifest(docker, out, accounts, expectations, images, args.fault)
         failure = failure or fault_not_applied(args.fault, fault_applied, out)
-    except (RunError, subprocess.TimeoutExpired, KeyboardInterrupt, OSError, KeyError, ValueError) as err:
+    except (Exception, KeyboardInterrupt) as err:  # any failure ends in the one redacted report below
         failure = failure or f"{type(err).__name__}: {err}"
     finally:
         for s in old:
@@ -513,7 +522,7 @@ def run_command(args):
         print(f"[browser-assurance] LEFTOVER after teardown: {leftovers}", file=sys.stderr)
         return 3
     if failure:
-        print(f"[browser-assurance] FAILED: {failure}", file=sys.stderr)
+        print(f"[browser-assurance] FAILED: {redact(failure, docker.secret_values)}", file=sys.stderr)
         return 1
     print("[browser-assurance] PASSED; nothing of the run remains", file=sys.stderr)
     return 0
@@ -536,7 +545,7 @@ def fault_not_applied(fault, applied, out):
 
 
 def _secret_values(sec):
-    return [sec["db"], sec["db_root"], sec["admin"]]
+    return [sec[k] for k in SECRET_KEYS if sec.get(k)]
 
 
 def _start_logs(docker, compose, sec):
@@ -577,9 +586,12 @@ def _kill_app_when_started(docker, compose, out, stop, applied):
 
 def _release_settings():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import shlex
+
     import release_settings
-    for name, kind, value in release_settings.load():
-        yield name, kind, ("true" if value else "false") if kind == "bool" else "'%s'" % value
+    for row in release_settings.lines(release_settings.load()):
+        name, kind, value, _expected = row.split("\t")
+        yield name, kind, shlex.quote(value)
 
 
 def _write_manifest(docker, out, accounts, expectations, images, fault=None):

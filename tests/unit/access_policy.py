@@ -19,9 +19,10 @@ HOOK_PATH = os.path.join(REPO, "custom", "Espo", "Custom", "Hooks", "Account",
                          "RestrictDeleteWithEnquiries.php")
 
 TEAMS = ["Enquiries", "Ancillary intake", "Firm management"]
-STAFF, INTAKE, MANAGER, IMPORT = "ER Staff", "ER Intake", "ER Manager", "ER Import"
-ROLES = [STAFF, INTAKE, MANAGER, IMPORT]
-NON_ADMIN_HUMAN_ROLES = [STAFF, INTAKE, MANAGER]
+USER, IMPORT = "ER User", "ER Import"  # CRM-ACC-001A: one human role replaces Staff, Intake, Manager
+READER = "ER Reader"  # CRM-ACC-001B item 9: the read-only API role of the reporting tooling account
+ROLES = [USER, IMPORT, READER]
+NON_ADMIN_HUMAN_ROLES = [USER]
 ACTIVITIES = ["Call", "Meeting", "Task"]
 MAIN_SCOPES = ["Account", "Contact", "Opportunity"] + ACTIVITIES + ["Email"]
 
@@ -37,6 +38,9 @@ ACL_ENTITY_SCOPES = [
     "TargetListCategory", "Task", "Team", "Template", "User",
     "ServiceType",  # added by CRM-004 (custom reference entity)
     "IdentityAudit",  # added by CRM-IDINT-001 (custom entity; written by the server only)
+    "BusinessAudit",  # added by CRM-AUDIT (export, enquiry delete and restore audit; written by the server only)
+    "FirmGroup",  # added by CRM-FG-001 (custom entity: firm groups; membership changes only by the guarded move)
+    "SyncRun", "SyncSource",  # added by CRM-SYNC-001 (written by the sync service only; no role reaches them)
 ]
 ACL_BOOLEAN_SCOPES = [
     "Activities", "Calendar", "EmailAccountScope", "ExternalAccount", "GlobalStream", "Import",
@@ -49,7 +53,7 @@ UNUSED_SCOPES = ["Lead", "Campaign", "TargetList", "TargetListCategory", "Knowle
                  "Case"]
 # Reference scopes: read all, never create, edit or delete.
 # CRM-IDINT-001 adds IdentityAudit: every role reads it and nobody changes it (the server writes it).
-READ_ONLY_SCOPES = ["Currency", "Document", "DocumentFolder", "User", "Team", "IdentityAudit"]
+READ_ONLY_SCOPES = ["Currency", "Document", "DocumentFolder", "User", "Team", "IdentityAudit", "BusinessAudit"]
 # CRM-003-F: entity scopes whose ACL is level-based, not the five-action table. Verified
 # by the PL live in espocrm 10.0.12 (scopes.<scope>.aclActionList / aclLevelList): the
 # server refuses (HTTP 400) any other action or level, e.g. Currency read "all".
@@ -60,6 +64,10 @@ READ_ONLY_LEVEL_ROW = {"read": "yes", "edit": "no"}
 # Added by CRM-004: reference data that admins maintain. Human roles read all and
 # change nothing (admins bypass role ACL); ER Import creates and edits, never deletes.
 ADMIN_MANAGED_SCOPES = ["ServiceType"]
+# CRM-SYNC-001: the sync's own records. No business role has any access; administrators reach them only through
+# the Salesforce Sync screen and the server's own rules (the ACL bypass of an administrator does not bypass the
+# protection hooks), and the sync processor account only through the sync routes.
+SYNC_SCOPES = ["SyncRun", "SyncSource"]
 # Boolean scopes for the human roles; ER Import has every boolean scope false except
 # Import (CRM-006): EspoCRM 10.0.12 CheckFromAddress refuses a non-admin creating an
 # Email whose from is not their own unless the Import scope is granted.
@@ -67,6 +75,12 @@ HUMAN_BOOLEAN = {"Activities": True, "Calendar": True, "GlobalStream": True,
                  "WorkingTimeCalendar": True, "Import": False, "Webhook": False,
                  "OpenApi": False, "ExternalAccount": False, "EmailAccountScope": False}
 IMPORT_BOOLEAN = dict({s: False for s in ACL_BOOLEAN_SCOPES}, Import=True)
+READER_BOOLEAN = {s: False for s in ACL_BOOLEAN_SCOPES}  # the reader uses REST reads only
+# The permissions of a role that change nothing and administer nothing: every one is 'no'.
+READER_PERMISSIONS = ("assignmentPermission", "userPermission", "messagePermission", "portalPermission",
+                      "groupEmailAccountPermission", "exportPermission", "massUpdatePermission",
+                      "dataPrivacyPermission", "followerManagementPermission", "auditPermission",
+                      "mentionPermission", "userCalendarPermission", "lockPermission")
 ACTIONS = ["create", "read", "edit", "delete", "stream"]
 LEVELS = {"create": {"yes", "no"}, "read": {"all", "team", "own", "no"},
           "edit": {"all", "team", "own", "no"}, "delete": {"all", "team", "own", "no"},
@@ -105,25 +119,23 @@ def read_only_row(scope):
 
 # The WO CRM-003 item 2 table (plus the round-4 scope ruling), transcribed
 # independently of config/access/roles.json. CRM-005: Email edit is "no" for
-# ER Staff and ER Intake (archived email is read-only history). CRM-003-F: Currency
+# ER User (archived email is read-only history). CRM-003-F: Currency
 # is level-based (read yes, edit no).
 _FIXED = dict({s: read_only_row(s) for s in READ_ONLY_SCOPES},
               **{s: False for s in UNUSED_SCOPES})
 _HUMAN_ADMIN_MANAGED = {s: _row("no", "no", "no") for s in ADMIN_MANAGED_SCOPES}  # CRM-004
 _IMPORT_ADMIN_MANAGED = {s: _row("yes", "all", "no") for s in ADMIN_MANAGED_SCOPES}  # CRM-004
-_HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED)
+_SYNC_NONE = {s: {"create": "no", "read": "no", "edit": "no", "delete": "no", "stream": "no"} for s in SYNC_SCOPES}
+_HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED, **_SYNC_NONE)
 EXPECTED_DATA = {
-    STAFF: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                 "Opportunity": _row("yes", "own", "no"), "Email": _row("yes", "no", "no")},
-                **{a: _row("yes", "own", "own") for a in ACTIVITIES}, **_HUMAN),
-    INTAKE: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                  "Opportunity": _row("yes", "all", "no"), "Email": _row("yes", "no", "no")},
-                 **{a: _row("yes", "own", "own") for a in ACTIVITIES}, **_HUMAN),
-    MANAGER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
-                   "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "all", "no")},
-                  **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
-    IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, **_FIXED, **IMPORT_BOOLEAN,
-                  **_IMPORT_ADMIN_MANAGED),
+    USER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
+                "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "no", "no"),  # CRM-AUDIT: enquiry delete is audited
+                "FirmGroup": _row("yes", "all", "no")},  # CRM-FG-001: both user types manage groups; nobody deletes one
+               **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
+    IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **IMPORT_BOOLEAN,
+                  **_IMPORT_ADMIN_MANAGED, **_SYNC_NONE),
+    READER: dict({s: read_only_row(s) for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **READER_BOOLEAN,
+                 **_HUMAN_ADMIN_MANAGED, **_SYNC_NONE),
 }
 
 
@@ -251,7 +263,7 @@ def rule_boolean_scopes(doc):
     out = []
     for name, role in _roles(doc).items():
         data = role.get("data") or {}
-        want = IMPORT_BOOLEAN if name == IMPORT else HUMAN_BOOLEAN
+        want = {IMPORT: IMPORT_BOOLEAN, READER: READER_BOOLEAN}.get(name, HUMAN_BOOLEAN)
         for scope, value in want.items():
             if data.get(scope) is not value:
                 out.append(f"{name}.{scope}: is {data.get(scope)!r}, expected {value!r}")
@@ -278,14 +290,27 @@ def rule_no_account_delete(doc):
             if (role.get("data") or {}).get("Account", {}).get("delete") != "no"]
 
 
-def rule_staff_edits_own_opportunity(doc):
-    level = _data(doc, STAFF).get("Opportunity", {}).get("edit")
-    return [] if level == "own" else [f"{STAFF}: Opportunity edit is {level!r}, expected 'own'"]
+def rule_user_edits_all_opportunity(doc):
+    level = _data(doc, USER).get("Opportunity", {}).get("edit")
+    return [] if level == "all" else [f"{USER}: Opportunity edit is {level!r}, expected 'all'"]
 
 
-def rule_intake_edits_all_opportunity(doc):
-    level = _data(doc, INTAKE).get("Opportunity", {}).get("edit")
-    return [] if level == "all" else [f"{INTAKE}: Opportunity edit is {level!r}, expected 'all'"]
+def rule_user_cannot_delete_opportunity(doc):
+    """CRM-AUDIT (supersedes CRM-ACC-001A item 2): the user type may delete enquiries because every deletion and
+    restoration stores its audit record first (Hooks/Opportunity/AuditDelete.php, Classes/Audit/EnquiryRestorer.php).
+    The rule keeps its name: it now requires 'all', so a role that silently lost the right fails the policy."""
+    level = _data(doc, USER).get("Opportunity", {}).get("delete")
+    return [] if level == "all" else [f"{USER}: Opportunity delete is {level!r}, expected 'all'"]
+
+
+def rule_user_is_not_an_administrator_in_disguise(doc):
+    """CRM-ACC-001A item 2, superseded by CRM-AUDIT: export and change-history reading are on (both are audited or
+    read-only); mass update and followers as specified."""
+    role = _roles(doc).get(USER) or {}
+    want = {"exportPermission": "yes", "auditPermission": "yes", "massUpdatePermission": "yes",
+            "followerManagementPermission": "all", "userPermission": "all", "portalPermission": "no",
+            "dataPrivacyPermission": "no", "groupEmailAccountPermission": "no"}
+    return [f"{USER}: {k} is {role.get(k)!r}, expected {v!r}" for k, v in want.items() if role.get(k) != v]
 
 
 def rule_import_never_deletes(doc):
@@ -302,14 +327,42 @@ def rule_import_never_deletes(doc):
 
 
 def rule_import_api_only(doc):
-    """ER Import is held only by API users, and every API user holds only it."""
+    """ER Import and ER Reader are held only by API users, and every API user holds exactly one of them."""
     out = []
     users = doc.get("apiUsers") or []
-    if not any(IMPORT in (u.get("roles") or []) for u in users):
-        out.append(f"no API user holds {IMPORT}")
+    for role in (IMPORT, READER):
+        if not any(role in (u.get("roles") or []) for u in users):
+            out.append(f"no API user holds {role}")
     for u in users:
-        if (u.get("roles") or []) != [IMPORT]:
-            out.append(f"API user {u.get('userName')}: roles {u.get('roles')}, expected [{IMPORT!r}]")
+        if (u.get("roles") or []) not in ([IMPORT], [READER]):
+            out.append(f"API user {u.get('userName')}: roles {u.get('roles')}, expected "
+                       f"[{IMPORT!r}] or [{READER!r}]")
+    return out
+
+
+def rule_reader_changes_nothing(doc):
+    """ER Reader (the reporting tooling account): reads, and nothing else. Every entity scope is read-only or
+    false, every administrative permission is 'no', and it is held by the two API users er-reader (reports) and er-sync (the sync worker)."""
+    out = []
+    roles = _roles(doc)
+    role = roles.get(READER)
+    if role is None:
+        return [f"role {READER} is missing"]
+    for scope, actions in (role.get("data") or {}).items():
+        if actions is False:
+            continue
+        if isinstance(actions, bool):
+            out.append(f"{READER}.{scope}: is {actions!r}, expected false")
+        elif isinstance(actions, dict):
+            changing = {a: v for a, v in actions.items() if a in ("create", "edit", "delete") and v != "no"}
+            if changing:
+                out.append(f"{READER}.{scope}: changes are allowed {changing}")
+    for key in READER_PERMISSIONS:
+        if role.get(key) != "no":
+            out.append(f"{READER}: {key} is {role.get(key)!r}, expected 'no'")
+    holders = sorted(u.get("userName") for u in doc.get("apiUsers") or [] if READER in (u.get("roles") or []))
+    if holders != ["er-reader", "er-sync"]:
+        out.append(f"{READER} is held by {holders}, expected only ['er-reader', 'er-sync'] (the reports, and the sync worker)")
     return out
 
 
@@ -340,11 +393,11 @@ def rule_matches_work_order_table(doc):
 SF_ID_HIDDEN_ENTITIES = SF_KEY_ENTITIES + ["Opportunity"] + ACTIVITIES + ["Email"]
 
 
-def rule_staff_and_intake_cannot_edit_email(doc):
-    """CRM-005: ER Staff and ER Intake have Email edit 'no' (archived email is history)."""
+def rule_user_cannot_edit_email(doc):
+    """CRM-005: ER User has Email edit 'no' (archived email is history)."""
     return [f"{name}: Email edit is {_data(doc, name).get('Email', {}).get('edit')!r}, "
             "expected 'no'"
-            for name in (STAFF, INTAKE)
+            for name in (USER,)
             if _data(doc, name).get("Email", {}).get("edit") != "no"]
 
 
@@ -399,14 +452,16 @@ ROLE_RULES = {
     "boolean_scopes": rule_boolean_scopes,
     "stream_as_read": rule_stream_as_read,
     "no_account_delete": rule_no_account_delete,
-    "staff_edits_own_opportunity": rule_staff_edits_own_opportunity,
-    "intake_edits_all_opportunity": rule_intake_edits_all_opportunity,
+    "user_edits_all_opportunity": rule_user_edits_all_opportunity,
+    "user_cannot_delete_opportunity": rule_user_cannot_delete_opportunity,
+    "user_has_no_administrator_rights": rule_user_is_not_an_administrator_in_disguise,
     "import_never_deletes": rule_import_never_deletes,
     "import_api_only": rule_import_api_only,
+    "reader_changes_nothing": rule_reader_changes_nothing,
     "service_type_admin_managed": rule_service_type_admin_managed,
     "matches_work_order_table": rule_matches_work_order_table,
     "sf_id_admin_only": rule_sf_id_admin_only,
-    "staff_and_intake_cannot_edit_email": rule_staff_and_intake_cannot_edit_email,
+    "user_cannot_edit_email": rule_user_cannot_edit_email,
     "sf_fields_read_only_for_people": rule_sf_fields_read_only_for_people,
     "import_edits_sf_fields": rule_import_edits_sf_fields,
 }

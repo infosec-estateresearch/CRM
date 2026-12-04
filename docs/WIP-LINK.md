@@ -55,3 +55,11 @@ If crm-app was running it is started again and the cache steps re-run (`RECOVERE
 3. Stop the WIP application: the Account page and its panels still work.
 4. Deploy the base: the button, `client/custom/src` and the marker are gone; `client/custom/modules` is unchanged.
 5. `scripts/backup.sh dev` archives `client/custom` including the handler (`client-custom.tar.gz`).
+
+## Hidden (CRM-ACC-001A)
+
+WIP is on hold. The menu item in `clientDefs/Account.json` carries `"configCheck": "wipActionOffered"`;
+the platform shows a menu item only when that setting is true (`client/lib/original/espo-main.js`,
+`checkActionAvailability`). No file of the product sets it, so no user, administrator included, is offered
+the action. The handler, identifiers and this document are unchanged. To offer it again, set
+`wipActionOffered` to true in the application configuration (or delete the `configCheck` line).

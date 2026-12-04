@@ -213,14 +213,22 @@ class TestRepository(unittest.TestCase):
                          {"account", "emailAddress", "opportunityRole", "sfId", "sfOwnerId",
                           "sfCreatedAt", "title",
                           # CRM-IDINT-001: identity status and successor (3.5)
-                          "identityStatus", "successor", "predecessors"})
+                          "identityStatus", "successor", "predecessors",
+                          # CRM-ACC-001B: kept off the mass update screen (override of the platform field)
+                          "accounts",
+                          # CRM-FG-001: the contact's GroupID, derived from its primary firm and never stored
+                          "groupId", "groupName",
+                          # CRM-SYNC-001: the hidden baseline of the last Salesforce import
+                          "sfSyncBase"})
 
     def test_every_new_json_file_names_only_opportunity_or_service_type(self):
         for kind in ("entityDefs", "clientDefs", "logicDefs", "selectDefs", "scopes"):
             for name in os.listdir(os.path.join(policy.RES, "metadata", kind)):
                 self.assertIn(name[:-5], {"Account", "Contact", "User", "Opportunity",
                                           "ServiceType", "Call", "Meeting", "Task",
-                                          "Email", "IdentityAudit"},  # CRM-005; CRM-IDINT-001
+                                          "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
+                                          "SyncRun", "SyncSource", "SalesforceSync", "EmailFiling",  # CRM-SYNC-001 (SalesforceSync: the Admin screen's client definition only)
+                                          "Preferences"},  # CRM-ACC-001A item 15 (default only)
                               f"{kind}/{name}")
 
 

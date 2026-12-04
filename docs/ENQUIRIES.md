@@ -38,8 +38,8 @@ The stage, quoted fee, assigned user, close date, loss reason and service type a
 **Lists.** The default list is **Open enquiries**: stage Enquiry or Quoted, and not legacy stale. The other primary filters are **My open enquiries** (open enquiries assigned to me), **Legacy stale** (D2), and EspoCRM's core Won and Lost filters. The search filters cover stage, assigned user, service type, enquiry category and legacy stale. The list columns are name, firm, stage, quoted fee, service type, assigned user and close date.
 
 **Access** (`config/access/roles.json`, CRM-003):
-- ER Staff edit only their own enquiries. ER Intake and ER Manager edit all enquiries.
-- No role except ER Manager deletes enquiries.
+- `ER User` (and administrators) edit all enquiries (CRM-ACC-001A).
+- `ER User` and administrators soft-delete and restore enquiries (CRM-AUDIT), one audit record each, refused when the record cannot be stored; mass delete stays off. A deleted enquiry is found from its business audit record, where **Restore enquiry** puts it back (`docs/LOGGING.md`). Firms and contacts are never deleted.
 
 ## Fields
 
@@ -77,7 +77,7 @@ These are shown on the detail view in the collapsed **Legacy** panel, and in no 
 | `legacyStale` | Set by the importer on old Salesforce enquiries that were never closed (D2). Excluded from "Open enquiries". |
 | `lossReasonLegacyMissing` | Set by the importer on Salesforce records closed as lost without a reason (D3) |
 
-Under WO Amendment v1.1, none of these fields is `readOnly` in the entityDefs. That setting is a global restriction that would also block the importer. Instead, role `fieldData` makes them read-only (`edit: no`) for ER Staff, ER Intake and ER Manager. `ER Import` keeps read and edit access.
+Under WO Amendment v1.1, none of these fields is `readOnly` in the entityDefs. That setting is a global restriction that would also block the importer. Instead, role `fieldData` makes them read-only (`edit: no`) for `ER User`. `ER Import` keeps read and edit access.
 
 ## Decisions referenced
 

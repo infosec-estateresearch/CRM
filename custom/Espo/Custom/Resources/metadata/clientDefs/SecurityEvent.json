@@ -1,0 +1,7 @@
+{
+    "controller": "controllers/record",
+    "iconClass": "fas fa-user-shield",
+    "editDisabled": true,
+    "removeDisabled": true,
+    "massRemoveDisabled": true
+}

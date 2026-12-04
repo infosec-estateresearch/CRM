@@ -1,0 +1,14 @@
+{
+    "salesforceSync": {
+        "label": "Salesforce Sync",
+        "order": 50,
+        "itemList": [
+            {
+                "url": "#SalesforceSync",
+                "label": "Salesforce Sync",
+                "iconClass": "fas fa-sync",
+                "description": "salesforceSync"
+            }
+        ]
+    }
+}

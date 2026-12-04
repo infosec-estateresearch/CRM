@@ -43,7 +43,7 @@ The detail views of Call, Meeting and Task keep every core field (Task keeps `da
   The status is protected too, so an archived email cannot be un-archived and then edited. Re-linking the parent (to an enquiry, firm or contact), assignment, teams and users stay allowed. A static test checks that the hook list is exactly this set.
 - **Emails logged by hand.** Emails logged by hand are archived, and from then on cannot be changed. They can be told apart from imported Salesforce history by `createdBy` and by the empty `sfId`, which only admins can see. (New records are not guarded, so staff can log a historic email by creating it as Archived; that is accepted as legitimate correspondence logging.)
 - **The exemptions** are admins and the `ER Import` API user only: type `api` and userName `er-import`, as in `config/access/api_users.json`. Any other API user is guarded.
-- **Roles.** Email edit is `no` for `ER Staff` and `ER Intake`, so the edit button does not appear for them. `ER Manager` keeps `all`, but the hook still applies to it.
+- **Roles.** Email edit is `no` for `ER User`, so the edit button does not appear for them.
 - **The plain-text body.** The importer writes archived emails with `isHtml = false` and the text in `body` (and `bodyPlain`), so the core Email detail view shows it as plain text. The core Email layouts are not overridden.
 - **The decision table** is mirrored in `tests/unit/activity_policy.py` (`archived_save_allowed`) and checked statically against the hook.
 
@@ -72,7 +72,7 @@ The core clientDefs of Opportunity (the Enquiry), Account and Contact already ha
 
 - **Calendar** (core). Each user's Calendar shows their meetings, calls and tasks. For a team view, open Calendar, choose **Shared** mode, and pick the users or the team (Enquiries, Ancillary intake or Firm management). Every human role has the Calendar scope.
 - **Follow-ups** use the core Task with `dateEnd` (the due date) and `reminders`.
-- **The "ER Staff" dashboard template** in `config/access/dashboards.json` has a Tasks dashlet titled "My open tasks" (the current user's open tasks) and a Calendar dashlet. `scripts/provision_access.py dev --key-file …` creates or updates it by name, idempotently. It is deployed to the Enquiries team **only** with `--deploy-dashboards`, because deploying replaces the dashboards of every user in that team (`append: false`). Run that flag once, after the users are provisioned, and again only when users should lose their own dashboard layouts.
+- **The "ER User" dashboard template** in `config/access/dashboards.json` has a Tasks dashlet titled "My open tasks" (the current user's open tasks) and a Calendar dashlet. `scripts/provision_access.py dev --key-file …` creates or updates it by name, idempotently. It is deployed to the Enquiries team **only** with `--deploy-dashboards`, because deploying replaces the dashboards of every user in that team (`append: false`). Run that flag once, after the users are provisioned, and again only when users should lose their own dashboard layouts.
 
 ## 6. Tests
 

@@ -181,20 +181,20 @@ scripts/up.sh dev                          # checks, then up -d --wait: installs
 scripts/deploy_custom.sh dev
 
 # Credentials are read from the environment only; they are never written to disk.
-# CRM_ADMIN_USERNAME and CRM_ADMIN_PASSWORD are env-file names, and backup.sh,
+# CRM_TOOL_USERNAME and CRM_TOOL_SECRET_FILE are env-file names, and backup.sh,
 # restore.sh, deploy_custom.sh and up.sh refuse to run while any env-file name
 # is set in their environment. So the credentials are exported only inside the
 # ( ... ) subshells, never in the shell that runs those scripts.
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   python3 scripts/seed_synthetic.py --dry-run               # dataset summary, no HTTP
   python3 scripts/seed_synthetic.py --base-url "$CRM_BASE_URL" --seed 1 )
 
 scripts/backup.sh dev                      # -> /srv/CRM/runtime/dev/backups/crm-dev-<UTC>/
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   scripts/export.sh dev )                  # -> /srv/CRM/runtime/dev/backups/export-<UTC>/{accounts,contacts}.csv
 scripts/restore.sh dev crm-dev-<UTC>       # prints "restore completed ... in <N>s" (record it for AC8)
 
-( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...
+( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...
   CRM_SEED=1 CRM_EXPORT_DIR=/srv/CRM/runtime/dev/backups/export-<UTC> CRM_EXPECTED_BIND_IP=<CRM_BIND_IP> \
       python3 -m unittest discover -s tests/acceptance -v )
 ```
@@ -396,10 +396,10 @@ A repeatable run of real-browser journeys against a disposable stack built from 
 
 **Base behaviour recorded by the browser assurance (for the delivery record and the Product Owner).** None of these is hidden by a weaker check; each is declared as observed on the pinned image.
 
-- *Assigned user on enquiries.* The enquiry create screen leaves Assigned User empty, so ER Staff cannot edit the enquiry they just created (no Select). The J1 step sets Assigned User to the signed-in user for the three ER kinds.
-- *Unlink of the primary firm.* The contacts panel offers Unlink on the primary firm to every kind and the server refuses it (step `unlink-primary-firm`, which sets which firm is primary first). On the contact **edit form** removing the primary firm is accepted: the platform makes the other linked firm primary in the same save, which the identity rule permits.
-- *List delete.* The administrator is offered Remove on the firm and contact lists (and on the record and the contacts panel) and the server refuses with a message; the ER kinds are not offered it. The earlier "not offered" for the administrator was wrong.
-- *No branches panel.* The firm screen shows no branches related panel on any tab, although the repository supplies only `relationships.json` and the platform's `bottomPanelsDetail.json` for `Account` does not list one. J4 "see them on the related panels" and J5 "remove a branch from a related panel" cannot be met for a branch: step `branches-panel` declares it (positive check that the Account tab loaded, `not offered` for every kind); the branch's parent is checked on its own screen (`branch-parent-screen`) and by API.
+- *Assigned user on enquiries* (CRM-ACC-001A item 15). The create screen now fills Assigned User with the signed-in user (`entityDefs/Preferences.json`); the J1 step no longer sets it, asserts the default and that the creator is offered Edit.
+- *Unlink of the primary firm.* (CRM-ACC-001A: the contacts and accounts panels no longer offer Unlink or Remove, step `unlink-primary-firm` is `not offered` and proves the refusal by a direct request.) Before, the panel offered Unlink on the primary firm to every kind and the server refused it (step `unlink-primary-firm`, which sets which firm is primary first). On the contact **edit form** removing the primary firm is accepted: the platform makes the other linked firm primary in the same save, which the identity rule permits.
+- *List delete.* (CRM-ACC-001A: no kind is offered delete, merge, or edit of identity audit records any more; each step sends the action directly as a request and requires a 403 with data unchanged.) Before, the administrator was offered Remove on the firm and contact lists (and on the record and the contacts panel) and the server refuses with a message; the ER kinds are not offered it. The earlier "not offered" for the administrator was wrong.
+- *Branches panel.* The base firm screen showed no branches panel because the platform builds relationship panels only from the entity's `bottomPanelsDetail` layout, which did not list `branches`. CRM-UX-001 adds a custom layout that lists it (create only; no Select, Unlink or Remove) and step `branches-panel` is now a positive check (`performed`); the branch's parent is still checked on its own screen (`branch-parent-screen`) and by API.
 - *Identity audit.* The administrator is offered Edit and Remove on an identity audit record; the server refuses both (steps `audit-edit`, `audit-remove`) and the record is unchanged. The ER kinds are offered neither. The order's "identity audit records offer no edit or delete" is therefore not true at the base for the administrator: a gap for the Product Owner.
 - *External request.* The administration page loads a frame from the vendor site. The run sets `adminPanelIframeDisabled` to true in its own stack only (no filter on errors); the shipped configuration is unchanged.
 
@@ -408,3 +408,7 @@ A repeatable run of real-browser journeys against a disposable stack built from 
 **Start failure (S-2).** When the stack does not start, the runner prints the end of this run's application and database logs, with the run's own secrets replaced, before removing the stack. There is no retry.
 
 **Host safety.** Every Docker command the runner issues passes `Policy.check` in `scripts/browser_assurance.py`: only resources of this run's project, nothing pruned or removed by pattern or image, no Docker socket, privileged container, host network or namespaces; host paths mounted are the repository (read-only), the run directory and `DIR`. Files that execute on the host: `scripts/browser_assurance.py` and `scripts/browser_assurance_core.py`. Files that execute only in the runner container: `scripts/browser_assurance_runner.py` and `scripts/browser_assurance_journeys.py`.
+
+**Account kinds and journeys (CRM-ACC-001A).** The run has two account kinds, `administrator` and `user` (role `ER User`). Journey J7 covers the Admin section: `nav-entry`, `users-route`, `administer-users-request` and `admin-page-no-frame` and `other-host-name`. The last signs the administrator in afresh under a second name of the same application, `crm-app-alt`, an extra alias on the run network only (nothing is published or resolvable elsewhere), opens `#Admin/users`, refreshes, and fails on any request to another host; it is not offered to a User. The vendor frame is switched off by `config/release-settings.json` (setting `adminPanelIframeDisabled`), no longer by the command; the runner records any request to a host other than the application as an event no declaration accepts.
+
+**Passwords and the second factor in the browser run (CRM-ACC-001C).** The run applies every setting of `config/release-settings.json`, so its stack asks for a 14-character password and an authenticator for every human account. Every account the run uses therefore sets itself up first, through the application's own routes (`scripts/account_setup.py`): the run's administrator and each kind's user are created with a temporary password, enrol an authenticator, choose a password of their own, and from then on sign in through the login form's second step (the code field appears after the password). Journey J8 covers the four things the change adds, for both kinds: `generate-for-new-user` (the Generate control on the user form makes a password that meets the policy), `create-user-generated` (an administrator creates a user with it; the user is stored as needing a password change), `first-sign-in-change` (a new account, signed in with its temporary password, is offered only set-up: business, user and preference requests are refused; it enrols an authenticator in the security dialog, still stays restricted, changes its password on its profile, is signed out by the platform, and signs in again with password and code), `reset-ends-sessions` (an administrator resets a user's password; its earlier session and old password are refused) and `second-factor` (the password alone does not sign in, a wrong code does not, the right code does). A User is not offered the user screens, which is declared as in J6. **Evidence holds no secret:** every password and authenticator secret the run holds is noted in memory, the steps end on screens that show none (no screenshot is taken of the security dialog, the change dialog or a user form holding a generated password), and the runner checks every evidence file for every noted value before it reports; a file that holds one fails the run, naming the file and never the value. The run's own accounts are in the throwaway stack and are removed with it.

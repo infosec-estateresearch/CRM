@@ -24,7 +24,8 @@
                 "contactFirmLink",
                 "enquiryFirm",
                 "successor",
-                "status"
+                "status",
+                "firmGroup"
             ],
             "isSorted": false
         },

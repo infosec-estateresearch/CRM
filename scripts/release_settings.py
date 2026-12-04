@@ -23,7 +23,7 @@ DEFAULT_PATH = os.path.join(REPO, "config", "release-settings.json")
 
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 STRING_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]*$")
-TYPES = ("bool", "string")
+TYPES = ("bool", "string", "int", "json")
 
 # What 3.6 requires; the file may add settings but may never relax these.
 REQUIRED = {
@@ -31,6 +31,28 @@ REQUIRED = {
     "cleanupAudit": ("bool", False),
     "cleanupActionHistoryPeriod": ("string", "6 months"),
     "cleanupAuthLogPeriod": ("string", "13 months"),
+    # CRM-ACC-001A items 11 and 14: no extension upload, no impersonation, no vendor frame.
+    "adminExtensionUpload": ("bool", False),
+    "authAnotherUserDisabled": ("bool", True),
+    "adminPanelIframeDisabled": ("bool", True),
+    # CRM-AUDIT: bulk export is on for ER User (role exportPermission) because every export is audited before its file
+    # exists (Classes/Audit/Export); the setting must stay false or no standard user could export (Tools/Export/Service.php).
+    "exportDisabled": ("bool", False),
+    # CRM-ACC-001C items 4 to 8: strong passwords, no emailed or link-based password routes, a second factor for
+    # every human account, asked for at every sign-in by the platform itself.
+    "passwordStrengthLength": ("int", 14),
+    "passwordStrengthLetterCount": ("int", 1),
+    "passwordStrengthNumberCount": ("int", 1),
+    "passwordStrengthBothCases": ("bool", True),
+    "passwordGenerateLength": ("int", 16),
+    "passwordRecoveryDisabled": ("bool", True),
+    "passwordRecoveryForAdminDisabled": ("bool", True),
+    "passwordRecoveryForInternalUsersDisabled": ("bool", True),
+    "auth2FA": ("bool", True),
+    "auth2FAForced": ("bool", True),
+    "auth2FAInPortal": ("bool", False),
+    "auth2FAMethodList": ("json", ["Totp"]),
+    "authenticationMethod": ("string", "Espo"),
 }
 
 
@@ -67,6 +89,11 @@ def validate(doc):
             raise SettingsError(f"{name}: a bool setting needs true or false")
         if kind == "string" and not (isinstance(value, str) and STRING_VALUE.match(value)):
             raise SettingsError(f"{name}: a string setting needs a plain value")
+        if kind == "int" and not (isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1000):
+            raise SettingsError(f"{name}: an int setting needs a whole number from 0 to 1000")
+        if kind == "json" and not (isinstance(value, list) and value and all(
+                isinstance(v, str) and STRING_VALUE.match(v) for v in value)):
+            raise SettingsError(f"{name}: a json setting needs a list of plain strings")
         out.append((name, kind, value))
     for name, (kind, value) in REQUIRED.items():
         found = [s for s in out if s[0] == name]
@@ -79,6 +106,12 @@ def lines(settings):
     for name, kind, value in settings:
         if kind == "bool":
             yield f"{name}\t{kind}\t{'true' if value else 'false'}\t{'true' if value else 'false'}"
+        elif kind == "int":
+            yield f"{name}\t{kind}\t{value}\t{value}"
+        elif kind == "json":
+            # The expected read-back of a list is its compact JSON text (stored_setting_php prints lists so).
+            compact = json.dumps(value, separators=(",", ":"))
+            yield f"{name}\t{kind}\t{compact}\t{compact}"
         else:
             yield f"{name}\t{kind}\t{value}\t'{value}'"
 

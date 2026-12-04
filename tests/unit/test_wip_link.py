@@ -16,20 +16,26 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CLIENTDEFS = os.path.join(REPO, "custom", "Espo", "Custom", "Resources", "metadata", "clientDefs", "Account.json")
 HANDLER_REL = "client/custom/src/handlers/account-open-wip.js"
+# CRM-AUDIT adds one more handler: the Restore button on a business audit record of a deleted enquiry.
+AUDIT_HANDLER_REL = "client/custom/src/handlers/audit-restore-enquiry.js"
 HANDLER = os.path.join(REPO, HANDLER_REL)
 BASE = "6e1766980e24d781d498727d4fe5db43cdeadbb7"
 
-# The base's relationshipPanels block, byte for byte.
-BASE_RELATIONSHIP_PANELS = '''    "relationshipPanels": {
-        "branches": {
+# The branches panel block, byte for byte.
+# CRM-ACC-001A adds a contacts panel and unavailable-action settings beside it. CRM-UX-001 turns Select, Unlink and
+# Remove off on the branches panel (decision D1 of the usability plan: a branch is made from the panel, an existing firm
+# is attached by editing its Head Office, which the identity guard audits); Create stays, and presets the head office.
+BASE_RELATIONSHIP_PANELS = '''        "branches": {
             "layout": "listForBranches",
             "create": true,
-            "select": true
-        }
-    }'''
+            "select": false,
+            "selectDisabled": true,
+            "unlinkDisabled": true,
+            "removeDisabled": true
+        }'''
 
 ITEM_KEYS = {"name", "text", "handler", "actionFunction", "acl", "aclScope", "style"}
-OPTIONAL_KEYS = {"iconClass"}
+OPTIONAL_KEYS = {"iconClass", "configCheck"}
 ALLOWED_PATHS = {
     "client/custom/src/handlers/account-open-wip.js",
     "custom/Espo/Custom/Resources/metadata/clientDefs/Account.json",
@@ -58,8 +64,13 @@ def check_metadata(doc, raw=None):
     problems = []
     if raw is not None and BASE_RELATIONSHIP_PANELS not in raw:
         problems.append("relationshipPanels is not byte-identical to the base")
-    if set(doc) != {"relationshipPanels", "menu"}:
+    # CRM-FG-001 adds bottomPanels: the one Group Members panel, and nothing else.
+    if set(doc) != {"relationshipPanels", "menu", "removeDisabled", "massRemoveDisabled", "mergeDisabled",
+                    "bottomPanels"}:
         problems.append(f"top-level keys: {sorted(doc)}")
+    if doc.get("bottomPanels") != {"detail": [{"name": "groupMembers", "label": "Group Members",
+                                               "view": "custom:views/account/panels/group-members", "index": 1.5}]}:
+        problems.append("bottomPanels is not the Group Members panel")
     menu = doc.get("menu")
     if not isinstance(menu, dict) or set(menu) != {"detail"}:
         return problems + ["menu must be exactly {detail}"]
@@ -75,7 +86,9 @@ def check_metadata(doc, raw=None):
         problems.append(f"item keys: {sorted(keys)}")
     for key, value in {"name": "openWip", "text": "Open WIP / Revenue", "actionFunction": "openWip",
                        "acl": "read", "aclScope": "Account", "style": "default",
-                       "handler": "custom:handlers/account-open-wip"}.items():
+                       "handler": "custom:handlers/account-open-wip",
+                       # CRM-ACC-001A item 12: hidden for every user until the setting is set
+                       "configCheck": "wipActionOffered"}.items():
         if item.get(key) != value:
             problems.append(f"item {key} is {item.get(key)!r}")
     for key in ("link", "url", "data"):
@@ -218,13 +231,25 @@ class TestClientDefs(unittest.TestCase):
                                  capture_output=True, text=True)
             if res.returncode == 0:  # the base commit is present in this checkout
                 self.assertIn(BASE_RELATIONSHIP_PANELS, res.stdout)
-                self.assertEqual(json.loads(res.stdout)["relationshipPanels"],
-                                 json.loads(read(CLIENTDEFS))["relationshipPanels"])
+                self.assertEqual(json.loads(res.stdout)["relationshipPanels"]["branches"],
+                                 json.loads(read(CLIENTDEFS))["relationshipPanels"]["branches"])
 
     def test_handler_resolves_to_the_new_file(self):
         item = json.loads(read(CLIENTDEFS))["menu"]["detail"]["buttons"][0]
         self.assertEqual(handler_path_for(item["handler"]), HANDLER)
         self.assertTrue(os.path.isfile(HANDLER))
+
+    def test_the_action_is_hidden_because_its_setting_is_absent(self):
+        """CRM-ACC-001A item 12: configCheck (client/lib/original/espo-main.js checkActionAvailability)
+        hides the item when the setting is falsy; no file of the product sets it."""
+        item = json.loads(read(CLIENTDEFS))["menu"]["detail"]["buttons"][0]
+        self.assertEqual(item["configCheck"], "wipActionOffered")
+        for rel in ("config/settings.json", "config/release-settings.json"):
+            with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
+                self.assertNotIn("wipActionOffered", fh.read())
+        doc = json.loads(read(CLIENTDEFS))
+        del doc["menu"]["detail"]["buttons"][0]["configCheck"]
+        self.assertNotEqual(check_metadata(doc), [])  # offering it again is detected
 
     def test_item_carries_no_url(self):
         text = read(CLIENTDEFS)
@@ -253,7 +278,7 @@ class TestClientDefs(unittest.TestCase):
         self.assertNotEqual(check_metadata(doc), [])
 
     def test_a_changed_relationship_panels_text_is_detected(self):
-        raw = read(CLIENTDEFS).replace('"select": true', '"select": false')
+        raw = read(CLIENTDEFS).replace('"selectDisabled": true', '"selectDisabled": false')
         self.assertNotEqual(check_metadata(json.loads(raw), raw), [])
 
 
@@ -332,7 +357,19 @@ class TestDiffScope(unittest.TestCase):
         found = []
         for root, _, files in os.walk(os.path.join(REPO, "client")):
             found += [os.path.relpath(os.path.join(root, f), REPO) for f in files]
-        self.assertEqual(found, [HANDLER_REL])
+        # CRM-FG-001 adds one view: the Group Members panel of a firm.
+        # CRM-UX-001 adds the contact's Firms field view.
+        self.assertEqual(sorted(found), sorted([HANDLER_REL, AUDIT_HANDLER_REL,
+                                                "client/custom/src/views/account/panels/group-members.js",
+                                                "client/custom/src/views/contact/fields/accounts.js",
+                                                # ... and the group's Members panel (add many firms).
+                                                "client/custom/src/views/firm-group/panels/members.js",
+                                                # CRM-SYNC-001: the administrator-only Salesforce Sync page.
+                                                "client/custom/src/controllers/salesforce-sync.js",
+                                                "client/custom/src/views/salesforce-sync/index.js",
+                                                # CRM-OUTLOOK-001: the signed-in staff "File email" page.
+                                                "client/custom/src/controllers/email-filing.js",
+                                                "client/custom/src/views/email-filing/index.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

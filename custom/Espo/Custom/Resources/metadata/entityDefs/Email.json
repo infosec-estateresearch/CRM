@@ -1,5 +1,18 @@
 {
     "fields": {
+        "filedKey": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true,
+            "audited": false,
+            "isCustom": true,
+            "layoutListDisabled": true,
+            "layoutDetailDisabled": true,
+            "layoutMassUpdateDisabled": true,
+            "massUpdateDisabled": true,
+            "importDisabled": true,
+            "exportDisabled": true
+        },
         "sfId": {
             "type": "varchar",
             "maxLength": 18,
@@ -50,6 +63,12 @@
         }
     },
     "indexes": {
+        "filedKey": {
+            "type": "unique",
+            "columns": [
+                "filedKey"
+            ]
+        },
         "sfId": {
             "type": "unique",
             "columns": [

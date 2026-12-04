@@ -2,6 +2,9 @@
     "transactionalSave": true,
     "repositoryClassName": "Espo\\Custom\\Classes\\Identity\\IdentityRepository",
     "fields": {
+        "account": {
+            "layoutMassUpdateDisabled": true
+        },
         "stage": {
             "type": "enum",
             "options": ["Enquiry", "Quoted", "Instructed", "Lost"],

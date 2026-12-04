@@ -392,7 +392,15 @@ class TestPlatformReference(unittest.TestCase):
         with open(os.path.join(REPO, "config", "release-settings.json"), encoding="utf-8") as fh:
             names = [s["name"] for s in json.load(fh)["settings"]]
         self.assertEqual(names, ["cleanupDeletedRecords", "cleanupAudit", "cleanupActionHistoryPeriod",
-                                 "cleanupAuthLogPeriod"])
+                                 "cleanupAuthLogPeriod", "adminExtensionUpload", "authAnotherUserDisabled",
+                                 "adminPanelIframeDisabled", "exportDisabled",
+                                 # CRM-ACC-001C
+                                 "passwordStrengthLength", "passwordStrengthLetterCount",
+                                 "passwordStrengthNumberCount", "passwordStrengthBothCases",
+                                 "passwordGenerateLength", "passwordRecoveryDisabled",
+                                 "passwordRecoveryForAdminDisabled", "passwordRecoveryForInternalUsersDisabled",
+                                 "auth2FA", "auth2FAForced", "auth2FAInPortal", "auth2FAMethodList",
+                                 "authenticationMethod"])
         for name in names:
             with self.subTest(setting=name):
                 self.assertEqual(self.known(name), "true")

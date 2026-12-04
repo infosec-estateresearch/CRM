@@ -15,9 +15,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -26,9 +24,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -37,9 +33,7 @@
           "entity": "Contact",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -48,9 +42,7 @@
           "entity": "Opportunity",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         }
@@ -64,9 +56,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -75,9 +65,7 @@
           "entity": "Contact",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -86,9 +74,7 @@
           "entity": "Opportunity",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         }
@@ -102,9 +88,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -113,9 +97,7 @@
           "entity": "Contact",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -124,9 +106,7 @@
           "entity": "Opportunity",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         }
@@ -140,9 +120,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -151,9 +129,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -162,9 +138,7 @@
           "entity": "Contact",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -173,9 +147,7 @@
           "entity": "Contact",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -184,9 +156,7 @@
           "entity": "Opportunity",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -195,9 +165,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -206,9 +174,7 @@
           "entity": "Account",
           "expect": {
             "administrator": "performed",
-            "er-staff": "performed",
-            "er-intake": "performed",
-            "er-manager": "performed"
+            "user": "performed"
           },
           "declarations": {}
         },
@@ -216,10 +182,8 @@
           "id": "branches-panel",
           "entity": "Account",
           "expect": {
-            "administrator": "not offered",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "performed",
+            "user": "performed"
           },
           "declarations": {}
         }
@@ -232,356 +196,118 @@
           "id": "delete-firm-record",
           "entity": "Account",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Account/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Identity records (firms, contacts and their audit history) are never deleted. Retire a firm or contact, or supersede it with a successor."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "delete-contact-record",
           "entity": "Contact",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Contact/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Identity records (firms, contacts and their audit history) are never deleted. Retire a firm or contact, or supersede it with a successor."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "delete-firm-list",
           "entity": "Account",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "MassAction",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Mass action 'delete' is disabled for 'Account'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "delete-contact-list",
           "entity": "Contact",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "MassAction",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Mass action 'delete' is disabled for 'Contact'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "delete-contact-related",
           "entity": "Contact",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Contact/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Identity records (firms, contacts and their audit history) are never deleted. Retire a firm or contact, or supersede it with a successor."
-                ],
-                "pageerrors": []
-              }
-            ]
-          }
+          "declarations": {}
+        },
+        {
+          "id": "delete-enquiry-list",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "wip-absent",
+          "entity": "Account",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
         },
         {
           "id": "merge-firm",
           "entity": "Account",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "Action",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Action 'merge' is disabled for 'Account'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "merge-contact",
           "entity": "Contact",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "Action",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Action 'merge' is disabled for 'Contact'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "merge-enquiry",
           "entity": "Opportunity",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "refused"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "Action",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Action 'merge' is disabled for 'Opportunity'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ],
-            "er-manager": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "Action",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Action 'merge' is disabled for 'Opportunity'."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "unlink-primary-firm",
           "entity": "Contact",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "refused",
-            "er-intake": "refused",
-            "er-manager": "refused"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Account/{id}/contacts",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: This firm is the contact's primary firm. Set another linked firm as primary, or clear the primary firm, before removing the link."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ],
-            "er-staff": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Account/{id}/contacts",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: This firm is the contact's primary firm. Set another linked firm as primary, or clear the primary firm, before removing the link."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Account/{id}/contacts",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: This firm is the contact's primary firm. Set another linked firm as primary, or clear the primary firm, before removing the link."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ],
-            "er-manager": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "Account/{id}/contacts",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: This firm is the contact's primary firm. Set another linked firm as primary, or clear the primary firm, before removing the link."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "audit-edit",
           "entity": "IdentityAudit",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "PUT",
-                "status": 403,
-                "path_template": "IdentityAudit/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Identity audit records cannot be changed."
-                ],
-                "pageerrors": [
-                  "error"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         },
         {
           "id": "audit-remove",
           "entity": "IdentityAudit",
           "expect": {
-            "administrator": "refused",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "administrator": "not offered",
+            "user": "not offered"
           },
-          "declarations": {
-            "administrator": [
-              {
-                "type": "server-refusal",
-                "method": "DELETE",
-                "status": 403,
-                "path_template": "IdentityAudit/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: Identity records (firms, contacts and their audit history) are never deleted. Retire a firm or contact, or supersede it with a successor."
-                ],
-                "pageerrors": [
-                  "i"
-                ]
-              }
-            ]
-          }
+          "declarations": {}
         }
       ]
     },
@@ -593,28 +319,10 @@
           "entity": "Admin",
           "expect": {
             "administrator": "performed",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "user": "not offered"
           },
           "declarations": {
-            "er-staff": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-manager": [
+            "user": [
               {
                 "type": "client-access-denied",
                 "console": [
@@ -629,28 +337,10 @@
           "entity": "Import",
           "expect": {
             "administrator": "performed",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "user": "not offered"
           },
           "declarations": {
-            "er-staff": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-manager": [
+            "user": [
               {
                 "type": "client-access-denied",
                 "console": [
@@ -665,28 +355,10 @@
           "entity": "User",
           "expect": {
             "administrator": "performed",
-            "er-staff": "not offered",
-            "er-intake": "not offered",
-            "er-manager": "not offered"
+            "user": "not offered"
           },
           "declarations": {
-            "er-staff": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "client-access-denied",
-                "console": [
-                  "Espo.Exceptions.AccessDenied"
-                ]
-              }
-            ],
-            "er-manager": [
+            "user": [
               {
                 "type": "client-access-denied",
                 "console": [
@@ -701,38 +373,10 @@
           "entity": "User",
           "expect": {
             "administrator": "performed",
-            "er-staff": "refused",
-            "er-intake": "refused",
-            "er-manager": "refused"
+            "user": "refused"
           },
           "declarations": {
-            "er-staff": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "User",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: No create access."
-                ],
-                "pageerrors": []
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "server-refusal",
-                "method": "POST",
-                "status": 403,
-                "path_template": "User",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: No create access."
-                ],
-                "pageerrors": []
-              }
-            ],
-            "er-manager": [
+            "user": [
               {
                 "type": "server-refusal",
                 "method": "POST",
@@ -752,38 +396,10 @@
           "entity": "User",
           "expect": {
             "administrator": "performed",
-            "er-staff": "refused",
-            "er-intake": "refused",
-            "er-manager": "refused"
+            "user": "refused"
           },
           "declarations": {
-            "er-staff": [
-              {
-                "type": "server-refusal",
-                "method": "PUT",
-                "status": 403,
-                "path_template": "User/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: No edit access."
-                ],
-                "pageerrors": []
-              }
-            ],
-            "er-intake": [
-              {
-                "type": "server-refusal",
-                "method": "PUT",
-                "status": 403,
-                "path_template": "User/{id}",
-                "console": [
-                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-                  "Server side error 403: No edit access."
-                ],
-                "pageerrors": []
-              }
-            ],
-            "er-manager": [
+            "user": [
               {
                 "type": "server-refusal",
                 "method": "PUT",
@@ -797,6 +413,658 @@
               }
             ]
           }
+        }
+      ]
+    },
+    "J7": {
+      "title": "admin section",
+      "steps": [
+        {
+          "id": "nav-entry",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "users-route",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "administer-users-request",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "refused"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 403,
+                "path_template": "User",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+                  "Server side error 403: No create access."
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "admin-page-no-frame",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "other-host-name",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J8": {
+      "title": "passwords and second factor",
+      "steps": [
+        {
+          "id": "generate-for-new-user",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "create-user-generated",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "first-sign-in-change",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "reset-ends-sessions",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "second-factor",
+          "entity": "User",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J9": {
+      "title": "audit",
+      "steps": [
+        {
+          "id": "export",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "download-started",
+                "console": []
+              }
+            ],
+            "user": [
+              {
+                "type": "download-started",
+                "console": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "delete-enquiry",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "restore-from-audit",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "history",
+          "entity": "Opportunity",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "security-logs",
+          "entity": "AuthLogRecord",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "audit-records-protected",
+          "entity": "BusinessAudit",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J10": {
+      "title": "firm groups",
+      "steps": [
+        {
+          "id": "create-group",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "create-firm-in-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-members-panel",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "remove-from-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "add-to-group",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "move-between-groups",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "stale-move-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "refused",
+            "user": "refused"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ],
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account/action/moveToGroup",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "contact-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "direct-writes-refused",
+          "entity": "Account",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "group-not-deletable",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "not offered",
+            "user": "not offered"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "graph-and-panels-preserved",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J11": {
+      "title": "contact and firm workflow",
+      "steps": [
+        {
+          "id": "search-existing-firm",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-new-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-existing-group",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "new-firm-independent",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "duplicate-firm-in-modal",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "refused",
+            "user": "refused"
+          },
+          "declarations": {
+            "administrator": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ],
+            "user": [
+              {
+                "type": "server-refusal",
+                "method": "POST",
+                "status": 409,
+                "path_template": "Account",
+                "console": [
+                  "Failed to load resource: the server responded with a status of 409 (Conflict)"
+                ],
+                "pageerrors": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "contact-from-firm-page",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "confirm-primary-replacement",
+          "entity": "Contact",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "branches-panel-create",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "two-tabs",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "add-many-to-group",
+          "entity": "FirmGroup",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "lists-group-column-and-filter",
+          "entity": "Account",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
+    },
+    "J12": {
+      "title": "salesforce sync",
+      "steps": [
+        {
+          "id": "entry-and-page",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "preview-and-cancel",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "review-confirm-apply",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "second-preview-is-empty",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "conflict-review",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "J13": {
+      "title": "file email",
+      "steps": [
+        {
+          "id": "page-and-tab",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "file-a-message",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "same-message-twice",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "message-without-an-id-is-refused",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "unknown-sender-creates-no-contact",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "html-and-attachment-are-disclosed",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
         }
       ]
     }

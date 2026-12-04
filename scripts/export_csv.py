@@ -8,8 +8,8 @@ Called by scripts/export.sh:
 CRM-007R: the base URL must be exactly the target's own (check_access.
 base_url_problem) and --out a new directory export-[A-Za-z0-9._-]+ directly
 under the target's backup directory (check_access.export_out_problem); both
-are checked before any request. Credentials come from CRM_ADMIN_USERNAME /
-CRM_ADMIN_PASSWORD. Values are written verbatim (no spreadsheet-formula
+are checked before any request. Credentials come from CRM_TOOL_USERNAME /
+CRM_TOOL_SECRET_FILE. Values are written verbatim (no spreadsheet-formula
 escaping) so the export is a faithful copy of the data.
 """
 

@@ -31,6 +31,7 @@ import unittest
 import unittest.mock
 
 import test_beta as tb
+from tooling_env import tooling_env
 import test_scripts as ts
 from test_beta import BIND, REPO, SCRIPTS, ca, make_backup, read
 
@@ -282,7 +283,7 @@ class TestProvisionPinnedUrl(unittest.TestCase):
         self.beta_url = "http://127.0.0.1:8280"
 
     def env(self, target, url, **over):
-        e = {"CRM_ADMIN_USERNAME": "admin", "CRM_ADMIN_PASSWORD": "pw", "CRM_BASE_URL": url}
+        e = {**tooling_env(), "CRM_BASE_URL": url}
         if target == "beta":
             e["CRM_TEST_ROOT"] = self.root
         else:
@@ -309,7 +310,8 @@ class TestProvisionPinnedUrl(unittest.TestCase):
             self.assertIn("refusing to run", err)
             self.assertEqual(calls, [], "no HTTP request")
             self.assertNotIn(BIND, err, "the bind address is not printed")
-        self.assertFalse(os.path.exists(os.path.join(self.root, "k.env")))
+        for name in ("k.env", "k.er-reader.env", "k.er-sync.env"):
+            self.assertFalse(os.path.exists(os.path.join(self.root, name)))
 
     def test_own_url_accepted(self):
         for target, url in (("dev", self.dev_url), ("beta", self.beta_url)):
@@ -318,8 +320,9 @@ class TestProvisionPinnedUrl(unittest.TestCase):
                     self.assertNotEqual(rc, 2, err)
                     self.assertTrue(calls)
                     self.assertTrue(all(u.startswith(url + "/") for _, u in calls))
-                if os.path.exists(os.path.join(self.root, "k.env")):
-                    os.unlink(os.path.join(self.root, "k.env"))
+                for name in ("k.env", "k.er-reader.env", "k.er-sync.env"):  # one key file per new API user
+                    if os.path.exists(os.path.join(self.root, name)):
+                        os.unlink(os.path.join(self.root, name))
 
     def test_beta_with_a_dev_url_refused(self):  # probe_cross.py ProbeProvision
         for url in (self.dev_url, "http://127.0.0.1:8180", f"http://{BIND}:8280"):
@@ -419,7 +422,7 @@ class TestDeployRootAndInputs(tb.TestDeployRelease):
         self.assertNotIn("differs from the bundle", res.stderr)
 
     def test_missing_inputs_refuse_before_step_1(self):
-        for missing in ("CRM_ADMIN_USERNAME", "CRM_ADMIN_PASSWORD", "CRM_PROVISION_KEY_FILE"):
+        for missing in ("CRM_TOOL_USERNAME", "CRM_TOOL_SECRET_FILE", "CRM_PROVISION_KEY_FILE"):
             with self.subTest(missing=missing):
                 env = dict(tb.DEPLOY_INPUTS(self.tmp))
                 env[missing] = ""
@@ -659,7 +662,7 @@ class ExportMixin:
             fh.write(EXPORT_SHIM)
         os.chmod(path, 0o700)
         return {"EXPORT_LOG": self.export_log, "REAL_PY": sys.executable,
-                "CRM_ADMIN_USERNAME": "a", "CRM_ADMIN_PASSWORD": "b"}
+                **tooling_env()}
 
     def exports(self):
         if not os.path.exists(self.export_log):
@@ -867,7 +870,7 @@ class TestExportCsvBound(unittest.TestCase):
 
     def run_main(self, target, url, out):
         t, err = CountingTransport(), io.StringIO()
-        env = {"CRM_ADMIN_USERNAME": "a", "CRM_ADMIN_PASSWORD": "b", **self.seam[target]}
+        env = {**tooling_env(), **self.seam[target]}
         with unittest.mock.patch("sys.stderr", err), unittest.mock.patch("sys.stdout", io.StringIO()):
             rc = export_csv.main([target, "--base-url", url, "--out", out], transport=t, environ=env)
         return rc, err.getvalue(), t.calls

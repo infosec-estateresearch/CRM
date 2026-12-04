@@ -1,0 +1,5 @@
+{
+    "auth2FARequired": {
+        "className": "Espo\\Custom\\Classes\\AppParams\\AccountSetupRequired"
+    }
+}

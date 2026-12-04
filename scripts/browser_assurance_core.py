@@ -60,7 +60,7 @@ def declarations_for(step, kind):
 
 
 def check_declaration(decl):
-    """Only the two declarations of WO section 3.4 exist."""
+    """The two declarations of WO section 3.4, and one more (CRM-AUDIT): download-started."""
     kind = decl.get("type")
     if kind == "server-refusal":
         need = {"type", "method", "status", "path_template", "console", "pageerrors"}
@@ -69,6 +69,11 @@ def check_declaration(decl):
     elif kind == "client-access-denied":
         if set(decl) != {"type", "console"}:
             raise DataError("client-access-denied needs exactly type and console")
+    elif kind == "download-started":
+        # The browser reports the navigation that starts a file download as one failed request for the page's own
+        # address. This declares exactly that one event and nothing else (no console line may be declared with it).
+        if decl != {"type": "download-started", "console": []}:
+            raise DataError('download-started is exactly {"type": "download-started", "console": []}')
     else:
         raise DataError(f"unknown declaration type {kind!r}")
     if not all(isinstance(x, str) for x in decl["console"]):
@@ -97,6 +102,8 @@ def undeclared_events(events, declarations):
         missing.append(what)
 
     for d in declarations:
+        if d["type"] == "download-started":
+            take(lambda e: e["kind"] == "requestfailed" and e.get("text") == "GET /", "the download's own navigation")
         if d["type"] == "server-refusal":
             take(lambda e, d=d: e["kind"] == "response" and e["method"] == d["method"]
                  and e["status"] == d["status"] and _path_matches(d["path_template"], e["path"]),
@@ -124,6 +131,32 @@ def judge(expected, observed, readback_ok, events, declarations=()):
     for what in missing:
         reasons.append(f"declared but absent: {what}")
     return ("failed" if reasons else "passed"), reasons
+
+
+# --- secrets that must never reach the evidence (CRM-ACC-001C) --------------------------
+
+SECRET_VALUES = set()
+MIN_SECRET = 8
+
+
+def note_secret(*values):
+    """Register a password or an authenticator secret the run holds, so that the evidence can be checked for it.
+    Anything shorter than MIN_SECRET is not a secret worth matching (it would match by chance)."""
+    for value in values:
+        if value is not None and len(str(value)) >= MIN_SECRET:
+            SECRET_VALUES.add(str(value))
+
+
+def leaks(out_dir):
+    """Evidence files (every file under out_dir) that contain a registered secret. Names only, never the value."""
+    needles = [s.encode("utf-8") for s in SECRET_VALUES]
+    found = []
+    for rel in evidence_files(out_dir):
+        with open(os.path.join(out_dir, rel), "rb") as fh:
+            data = fh.read()
+        if any(n in data for n in needles):
+            found.append(rel)
+    return sorted(found)
 
 
 # --- target proof --------------------------------------------------------------------

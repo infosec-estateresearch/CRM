@@ -16,7 +16,9 @@ import crm_api  # noqa: E402
 import seed_synthetic as seeder  # noqa: E402
 
 BASE = "http://127.0.0.1:8180"
-ENV = {"CRM_ADMIN_USERNAME": "unit-user", "CRM_ADMIN_PASSWORD": "unit-pass"}
+from tooling_env import tooling_env  # noqa: E402
+
+ENV = tooling_env()
 
 
 class FakeTransport:
@@ -234,7 +236,7 @@ class TestCli(unittest.TestCase):
         transport = FakeTransport()
         code, _, err = self.run_main(["--base-url", BASE], {}, transport)
         self.assertEqual(code, 2)
-        self.assertIn("CRM_ADMIN_USERNAME", err)
+        self.assertIn("CRM_TOOL_USERNAME", err)
         self.assertEqual(transport.calls, [])
 
     def test_missing_or_bad_base_url_fails(self):

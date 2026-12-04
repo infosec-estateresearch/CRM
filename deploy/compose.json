@@ -21,11 +21,23 @@
         "crm-net": {}
       },
       "healthcheck": {
-        "test": ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"],
+        "test": [
+          "CMD",
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ],
         "interval": "10s",
         "timeout": "5s",
         "retries": 10,
         "start_period": "30s"
+      },
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "5"
+        }
       }
     },
     "crm-app": {
@@ -77,11 +89,25 @@
         "crm-net": {}
       },
       "healthcheck": {
-        "test": ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/"],
+        "test": [
+          "CMD",
+          "curl",
+          "-fsS",
+          "-o",
+          "/dev/null",
+          "http://127.0.0.1/"
+        ],
         "interval": "15s",
         "timeout": "5s",
         "retries": 10,
         "start_period": "180s"
+      },
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "5"
+        }
       }
     },
     "crm-daemon": {
@@ -112,6 +138,13 @@
       ],
       "networks": {
         "crm-net": {}
+      },
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "5"
+        }
       }
     }
   },

@@ -1,0 +1,115 @@
+{
+    "fields": {
+        "name": {
+            "type": "varchar",
+            "required": true,
+            "maxLength": 255,
+            "pattern": "$noBadCharacters",
+            "audited": true
+        },
+        "description": {
+            "type": "text",
+            "audited": true
+        },
+        "permanenceNote": {
+            "type": "text",
+            "readOnly": true,
+            "notStorable": true,
+            "default": "A saved group is permanent: a group can be retired but never deleted. A group saved from this window stays even if you then cancel the window it was opened from.",
+            "layoutAvailabilityList": [
+                "detailSmall"
+            ],
+            "audited": false
+        },
+        "identityStatus": {
+            "type": "enum",
+            "options": [
+                "active",
+                "retired",
+                "superseded"
+            ],
+            "default": "active",
+            "isSorted": false,
+            "audited": true,
+            "layoutMassUpdateDisabled": true
+        },
+        "successor": {
+            "type": "link",
+            "audited": true,
+            "layoutMassUpdateDisabled": true
+        },
+        "predecessors": {
+            "type": "linkMultiple",
+            "layoutDetailDisabled": true,
+            "layoutListDisabled": true,
+            "layoutMassUpdateDisabled": true,
+            "noLoad": true,
+            "importDisabled": true
+        },
+        "members": {
+            "type": "linkMultiple",
+            "layoutDetailDisabled": true,
+            "layoutListDisabled": true,
+            "layoutMassUpdateDisabled": true,
+            "noLoad": true,
+            "importDisabled": true
+        },
+        "createdAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "modifiedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdBy": {
+            "type": "link",
+            "readOnly": true
+        },
+        "modifiedBy": {
+            "type": "link",
+            "readOnly": true
+        }
+    },
+    "links": {
+        "createdBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "modifiedBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "members": {
+            "type": "hasMany",
+            "entity": "Account",
+            "foreign": "firmGroup"
+        },
+        "successor": {
+            "type": "belongsTo",
+            "entity": "FirmGroup",
+            "foreign": "predecessors"
+        },
+        "predecessors": {
+            "type": "hasMany",
+            "entity": "FirmGroup",
+            "foreign": "successor"
+        }
+    },
+    "collection": {
+        "orderBy": "name",
+        "order": "asc",
+        "textFilterFields": [
+            "name"
+        ]
+    },
+    "indexes": {
+        "name": {
+            "columns": [
+                "name"
+            ]
+        }
+    },
+    "transactionalSave": true,
+    "repositoryClassName": "Espo\\Custom\\Classes\\Identity\\IdentityRepository"
+}

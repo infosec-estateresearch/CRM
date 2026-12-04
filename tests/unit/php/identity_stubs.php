@@ -183,6 +183,12 @@ namespace Espo\ORM\Repository {
 namespace Espo\Entities {
     class User
     {
+        /** Entities/User.php: isSystem(): bool (CRM-AUDIT reads it to find the requester of a scheduled export). */
+        public function isSystem(): bool
+        {
+            return false;
+        }
+
         public function getId(): string
         {
             throw new \LogicException('stand-in: overridden by the fake platform');

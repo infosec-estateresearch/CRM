@@ -1,0 +1,37 @@
+{
+    "labels": {
+        "FirmGroup": "Firm Group",
+        "Create FirmGroup": "Create Firm Group",
+        "Members": "Members"
+    },
+    "scopeNames": {
+        "FirmGroup": "Firm Group"
+    },
+    "scopeNamesPlural": {
+        "FirmGroup": "Firm Groups"
+    },
+    "fields": {
+        "name": "Group name",
+        "description": "Description",
+        "permanenceNote": "Please note",
+        "identityStatus": "Status",
+        "successor": "Successor group",
+        "predecessors": "Predecessor groups",
+        "members": "Member firms"
+    },
+    "links": {
+        "members": "Member firms",
+        "successor": "Successor group",
+        "predecessors": "Predecessor groups"
+    },
+    "options": {
+        "identityStatus": {
+            "active": "active",
+            "retired": "retired",
+            "superseded": "superseded"
+        }
+    },
+    "presetFilters": {
+        "active": "Active groups"
+    }
+}
