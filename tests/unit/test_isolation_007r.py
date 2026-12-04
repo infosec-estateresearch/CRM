@@ -310,7 +310,7 @@ class TestProvisionPinnedUrl(unittest.TestCase):
             self.assertIn("refusing to run", err)
             self.assertEqual(calls, [], "no HTTP request")
             self.assertNotIn(BIND, err, "the bind address is not printed")
-        for name in ("k.env", "k.er-reader.env"):
+        for name in ("k.env", "k.er-reader.env", "k.er-sync.env"):
             self.assertFalse(os.path.exists(os.path.join(self.root, name)))
 
     def test_own_url_accepted(self):
@@ -320,7 +320,7 @@ class TestProvisionPinnedUrl(unittest.TestCase):
                     self.assertNotEqual(rc, 2, err)
                     self.assertTrue(calls)
                     self.assertTrue(all(u.startswith(url + "/") for _, u in calls))
-                for name in ("k.env", "k.er-reader.env"):  # one key file per new API user
+                for name in ("k.env", "k.er-reader.env", "k.er-sync.env"):  # one key file per new API user
                     if os.path.exists(os.path.join(self.root, name)):
                         os.unlink(os.path.join(self.root, name))
 

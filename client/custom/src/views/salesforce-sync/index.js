@@ -4,6 +4,8 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
     // what it would add, update or hold back (counts and reasons only: no record content is shown or sent here),
     // confirms it, sees the result, and reads the history. Confirming is bound to the preview's digest: if anything
     // changed since, the server refuses and a new preview is needed. Nothing is deleted, grouped, or sent to Salesforce.
+    // A record that changed in both places is held unless the administrator chooses, for that record, to keep the CRM's
+    // values or to take Salesforce's. The choice is sent with the confirmation and checked again by the server.
 
     var ACTIVE = ['requested', 'running', 'confirmed', 'applying'];
     var CANCELLABLE = ['requested', 'previewed', 'confirmed'];
@@ -27,6 +29,8 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
 
         return text.charAt(0).toUpperCase() + text.slice(1);
     }
+
+    var CHOICES = [['hold', 'Hold (decide later)'], ['keep', 'Keep the CRM\'s values'], ['use', 'Use Salesforce\'s values']];
 
     function when(value) {
         return value ? String(value).replace('T', ' ').slice(0, 19) + ' UTC' : '';
@@ -151,7 +155,7 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
 
             if (!state.processorAlive) {
                 root.append($('<div class="alert alert-warning" data-name="processorNotice">').text(
-                    'The sync processor has not checked in recently. A run you request waits until the processor is started on the host.'));
+                    'The sync worker has not checked in recently. A run you request waits until it is running again; ask the person who looks after the server.'));
             }
 
             var active = (state.runs || []).filter(function (run) {
@@ -182,14 +186,13 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
             });
 
             body.append($('<h4>').text('Start a preview'));
-            body.append(this.text('div', 'Last successful import checkpoint: ' + (state.checkpoint ? when(state.checkpoint) : 'none yet (the first run compares everything)'), 'text-muted'));
-
             if (!eligible.length) {
                 body.append(this.text('p', 'No synthetic source is available. The processor lists the sources it can read when it runs.', 'text-warning'));
             }
 
             var source = $('<select class="form-control" data-name="source">');
             var mode = $('<select class="form-control" data-name="mode">');
+            var about = $('<div class="text-muted" data-name="sourceNote">');
 
             eligible.forEach(function (item) {
                 $('<option>').val(item.name).text(item.name).appendTo(source);
@@ -198,6 +201,31 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
             (state.modes || ['incremental', 'full']).forEach(function (item) {
                 $('<option>').val(item).text(item === 'full' ? 'Full comparison' : 'Incremental (since the checkpoint)').appendTo(mode);
             });
+
+            var describe = function () {
+                var item = eligible.filter(function (one) {
+                    return one.name === source.val();
+                })[0];
+
+                if (!item) {
+                    about.text('');
+
+                    return;
+                }
+
+                mode.find('option[value="incremental"]').prop('disabled', !item.identified);
+
+                if (!item.identified && mode.val() === 'incremental') {
+                    mode.val('full');
+                }
+
+                about.text((item.identified ? 'Source identity: ' + item.sourceId : 'This source does not declare its identity, so only a full comparison is possible and no checkpoint is kept.') +
+                    (item.snapshotAt ? ' Extract taken: ' + when(item.snapshotAt) + '.' : '') +
+                    (item.identified ? ' Checkpoint for this source: ' + (item.checkpoint ? when(item.checkpoint) : 'none yet (the first run compares everything).') : ''));
+            };
+
+            source.on('change', describe);
+            describe();
 
             var button = $('<button class="btn btn-primary" data-action="startPreview">').text('Start preview');
 
@@ -223,7 +251,7 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
                 });
             });
 
-            body.append($('<div class="form-group">').append($('<label>').text('Source'), source));
+            body.append($('<div class="form-group">').append($('<label>').text('Source'), source, about));
             body.append($('<div class="form-group">').append($('<label>').text('Comparison'), mode));
             body.append(button);
 
@@ -267,6 +295,12 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
                 body.append(this.table(reasons));
             }
 
+            var choices = {};
+
+            if (run.kind === 'preview' && run.status === 'previewed' && (run.conflicts || []).length) {
+                body.append(this.conflictPanel(run, choices));
+            }
+
             var tally = this.countRows(run.tally);
 
             if (tally.length) {
@@ -281,7 +315,7 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
 
                 apply.prop('disabled', this.busy);
                 apply.on('click', function () {
-                    self.confirmApply(run);
+                    self.confirmApply(run, choices);
                 });
                 buttons.append(apply);
             }
@@ -298,12 +332,68 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
             return panel;
         },
 
-        confirmApply: function (run) {
+        conflictPanel: function (run, choices) {
+            var box = $('<div data-name="conflictPanel">');
+            var list = run.conflicts || [];
+
+            box.append($('<h5>').text('Records changed in both places (' + list.length + ')'));
+            box.append(this.text('p', 'Nothing is written to these unless you choose. Keep leaves the CRM\'s values as they are and treats Salesforce\'s ' +
+                'as seen; Use replaces the listed fields with Salesforce\'s. Each record is chosen on its own; the choice is checked again when it is applied.', 'text-muted'));
+
+            var table = $('<table class="table table-condensed table-bordered" data-name="conflictTable">').appendTo(box);
+            var head = $('<tr>').appendTo($('<thead>').appendTo(table));
+
+            ['Record', 'Fields that differ', 'Decision'].forEach(function (label) {
+                $('<th>').text(label).appendTo(head);
+            });
+
+            var body = $('<tbody>').appendTo(table);
+
+            list.forEach(function (item) {
+                var tr = $('<tr>').attr('data-key', item.key).appendTo(body);
+                var link = $('<a>').attr('href', '#' + item.entity + '/view/' + item.recordId).attr('target', '_blank')
+                    .text(item.entity === 'Account' ? 'Open the firm' : 'Open the contact');
+                var select = $('<select class="form-control input-sm" data-name="choice">');
+
+                CHOICES.forEach(function (choice) {
+                    $('<option>').val(choice[0]).text(choice[1]).appendTo(select);
+                });
+
+                choices[item.key] = 'hold';
+                select.on('change', function () {
+                    choices[item.key] = select.val();
+                });
+
+                $('<td>').append(link).appendTo(tr);
+                $('<td>').text((item.fields || []).map(words).join(', ')).appendTo(tr);
+                $('<td>').append(select).appendTo(tr);
+            });
+
+            if (run.counts && run.counts.conflict_resolvable !== undefined && run.counts.conflict_resolvable > list.length) {
+                box.append(this.text('p', 'Only the first ' + list.length + ' are listed; the rest stay held.', 'text-muted'));
+            }
+
+            return box;
+        },
+
+        confirmApply: function (run, choices) {
             var self = this;
             var planned = (run.counts && run.counts.planned) || 0;
+            var resolutions = {};
+            var keep = 0;
+            var use = 0;
+
+            Object.keys(choices || {}).forEach(function (key) {
+                if (choices[key] === 'keep' || choices[key] === 'use') {
+                    resolutions[key] = choices[key];
+                    keep += choices[key] === 'keep' ? 1 : 0;
+                    use += choices[key] === 'use' ? 1 : 0;
+                }
+            });
 
             this.confirm({
-                message: 'Apply this preview (' + planned + ' planned changes) from ' + run.sourceName + '? ' +
+                message: 'Apply this preview (' + (planned + keep + use) + ' planned changes) from ' + run.sourceName + '? ' +
+                    (keep + use ? 'You chose to keep the CRM\'s values for ' + keep + ' record(s) and to use Salesforce\'s for ' + use + '. ' : '') +
                     'Only what the preview shows is applied. If anything changed since, nothing is applied and you will need a new preview. ' +
                     'This cannot be undone from here.',
                 confirmText: 'Apply'
@@ -315,7 +405,7 @@ define('custom:views/salesforce-sync/index', ['view'], function (Dep) {
                 self.busy = true;
                 self.draw();
 
-                Espo.Ajax.postRequest('SalesforceSync/confirm', {previewId: run.id, previewDigest: run.previewDigest}).then(function () {
+                Espo.Ajax.postRequest('SalesforceSync/confirm', {previewId: run.id, previewDigest: run.previewDigest, resolutions: resolutions}).then(function () {
                     Espo.Ui.success('Confirmed. The processor will carry it out.');
                     self.loadState();
                 }).catch(function (xhr) {

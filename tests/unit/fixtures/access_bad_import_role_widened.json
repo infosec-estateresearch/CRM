@@ -926,6 +926,14 @@
         "ER Reader"
       ],
       "teams": []
+    },
+    {
+      "userName": "er-sync",
+      "lastName": "ER Sync",
+      "roles": [
+        "ER Reader"
+      ],
+      "teams": []
     }
   ]
 }

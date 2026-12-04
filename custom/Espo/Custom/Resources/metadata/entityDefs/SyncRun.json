@@ -160,6 +160,26 @@
             "type": "text",
             "readOnly": true,
             "maxLength": 4000
+        },
+        "sourceId": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "snapshotAt": {
+            "type": "varchar",
+            "maxLength": 24,
+            "readOnly": true
+        },
+        "conflicts": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 60000
+        },
+        "resolutions": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 60000
         }
     },
     "links": {

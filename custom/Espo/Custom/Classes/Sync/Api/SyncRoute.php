@@ -2,7 +2,6 @@
 
 namespace Espo\Custom\Classes\Sync\Api;
 
-use Espo\Core\Acl;
 use Espo\Core\Api\Action;
 use Espo\Core\Api\Request;
 use Espo\Core\Api\Response;
@@ -29,7 +28,6 @@ class SyncRoute implements Action
     public function __construct(
         private SyncService $service,
         private User $user,
-        private Acl $acl,
     ) {}
 
     public function process(Request $request): Response
@@ -56,7 +54,8 @@ class SyncRoute implements Action
         $data = match ($action) {
             'state' => $this->service->state(),
             'preview' => $this->service->requestPreview($this->user, $text('source'), $text('mode') ?: 'incremental'),
-            'confirm' => $this->service->confirm($this->user, $text('previewId'), $text('previewDigest')),
+            'confirm' => $this->service->confirm($this->user, $text('previewId'), $text('previewDigest'),
+                is_array($body['resolutions'] ?? null) ? $body['resolutions'] : []),
             'cancel' => $this->service->cancel($this->user, $text('runId')),
             'claim' => ['run' => $this->service->claim($this->user, $text('instance'))],
             'sources' => $this->publish($body),
@@ -95,7 +94,7 @@ class SyncRoute implements Action
 
     private function requireProcessor(): void
     {
-        if (!$this->user->isApi() || !$this->acl->checkScope('Import')) {
+        if (!$this->user->isApi() || $this->user->getUserName() !== SyncService::PROCESSOR_USER) {
             throw new Forbidden('Only the sync processor account may use this route.');
         }
     }

@@ -336,7 +336,7 @@ class TestProvisionAccess(TmpDir):
         fake.request = spy
         code, _, err = self.provision_access(fake)
         self.assertEqual(code, 0, err)
-        self.assertEqual(seen, [0o600, 0o600], "each key file must exist (0600) when its user is created")
+        self.assertEqual(seen, [0o600, 0o600, 0o600], "each key file must exist (0600) when its user is created")
 
     def test_key_file_that_cannot_be_opened_creates_no_api_user(self):
         fake = FakeEspo()
@@ -365,7 +365,7 @@ class TestProvisionAccess(TmpDir):
         counts = json.loads(out)
         self.assertEqual(counts["team"], {"created": 0, "updated": 0, "unchanged": 3})
         self.assertEqual(counts["role"], {"created": 0, "updated": 0, "unchanged": 3})
-        self.assertEqual(counts["apiUser"], {"created": 0, "updated": 0, "unchanged": 2})
+        self.assertEqual(counts["apiUser"], {"created": 0, "updated": 0, "unchanged": 3})
         self.assertNotIn(API_KEY_SENTINEL, out + err)
 
     def test_role_info_is_never_sent_and_a_rerun_is_unchanged(self):

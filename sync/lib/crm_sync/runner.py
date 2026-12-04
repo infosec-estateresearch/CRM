@@ -16,13 +16,27 @@ from crm_load.snapshot import SELFTEST_RUNS, SELFTEST_SUFFIX, open_snapshot
 from . import TOOL_VERSION
 from .canon import digest
 from .ownership import Ownership
-from .plan import ENTITIES, build_plan, order_items
+from .plan import ENTITIES, build_plan, order_list
+import re
 
 CRM_ATTRS = {
     "Account": ["sfId", "sfSyncBase", "identityStatus", "parentId", "assignedUserId", "sfOwnerId"],
     "Contact": ["sfId", "sfSyncBase", "identityStatus", "accountId", "assignedUserId", "sfOwnerId"],
 }
 OVERLAP_SECONDS = 900
+SOURCE_ID = re.compile(r"\A[A-Za-z0-9._-]{1,64}\Z")
+
+
+def source_id(snapshot):
+    """The source the sealed manifest says it is (``source_id``), or None when it does not say. The name of the
+    directory is never an identity. A source with no identity can only be compared in full and has no checkpoint."""
+    value = snapshot.manifest.get("source_id")
+    return value if isinstance(value, str) and SOURCE_ID.fullmatch(value) else None
+
+
+def snapshot_at(snapshot):
+    value = snapshot.manifest.get("t_start")
+    return value[:19] if isinstance(value, str) else None
 
 
 def source_name(entry, run):
@@ -57,13 +71,13 @@ class Runner:
     def describe_sources(self):
         rows = []
         for name, path in self.listing().items():
-            row = {"name": name, "eligible": False, "reason": "", "digest": "", "counts": {}}
+            row = {"name": name, "eligible": False, "reason": "", "digest": "", "counts": {}, "sourceId": None, "snapshotAt": None}
             try:
                 snap = open_snapshot(path)
                 if snap.synthetic is not True:
                     row["reason"] = "not_synthetic"
                 else:
-                    row.update(eligible=True, digest=snap.manifest_sha256,
+                    row.update(eligible=True, digest=snap.manifest_sha256, sourceId=source_id(snap), snapshotAt=snapshot_at(snap),
                                counts={"account_rows": len(snap.rows("Account")) if snap.has("Account") else 0,
                                        "contact_rows": len(snap.rows("Contact")) if snap.has("Contact") else 0})
             except GateError as exc:
@@ -80,12 +94,17 @@ class Runner:
         return rows
 
     # ------------------------------------------------------------------------------------------ one request
-    def process_once(self):
-        self.publish_sources()
+    def process_once(self, publish=True):
+        if publish:
+            self.publish_sources()
         status, doc = self.api.claim(self.instance)
         run = doc.get("run") if status == 200 and isinstance(doc, dict) else None
+        if status in (401, 403):
+            self.log.event("denied", status=status)      # the CRM does not accept this account: nothing is retried faster
+            return "denied"
         if not run:
-            self.log.event("idle", status=status)
+            if publish:                                  # the worker asks every few seconds: only the half-minute round is logged
+                self.log.event("idle", status=status)
             return "idle"
         self.log.event("claimed", kind=run.get("kind"), resumed=bool(run.get("resumed")))
         try:
@@ -139,12 +158,14 @@ class Runner:
         mapping, mapper = self._tools(snapshot)
         crm, users, deleted = self._read_crm()
         plan = build_plan(snapshot, mapper, mapping, self.ownership, crm, users, deleted, mode, watermark_in,
-                          OVERLAP_SECONDS)
+                          OVERLAP_SECONDS, source_id(snapshot))
         return plan, mapping, crm
 
     # ------------------------------------------------------------------------------------------ preview
     def preview(self, run):
         snapshot = self._open(run["sourceName"])
+        if source_id(snapshot) != (run.get("sourceId") or None):
+            raise LoadError("source_changed")           # the source is not the one the administrator chose
         self.api.heartbeat(run["id"], self.instance)
         plan, mapping, _ = self._plan(snapshot, run.get("mode") or "incremental", run.get("watermarkIn"))
         plan_digest = plan.digest
@@ -154,7 +175,8 @@ class Runner:
         status, _ = self.api.preview_result(run["id"], self.instance, {
             "previewDigest": plan_digest, "snapshotDigest": snapshot.manifest_sha256,
             "mappingVersion": mapping["mappingVersion"], "ownershipVersion": self.ownership.version,
-            "counts": counts, "reasons": plan.reasons})
+            "counts": counts, "reasons": plan.reasons, "conflicts": plan.conflict_summary(),
+            "sourceId": source_id(snapshot), "snapshotAt": snapshot_at(snapshot)})
         self.log.event("previewed", planned=counts["planned"], held=counts.get("held", 0), status=status)
         return "previewed"
 
@@ -188,6 +210,8 @@ class Runner:
         snapshot = self._open(run["sourceName"])
         if snapshot.manifest_sha256 != run.get("snapshotDigest"):
             raise LoadError("snapshot_changed")
+        if source_id(snapshot) != (run.get("sourceId") or None):
+            raise LoadError("source_changed")
         document = self._read_plan(run.get("previewRunId") or "")
         if digest(document) != run.get("previewDigest"):
             raise LoadError("preview_mismatch")
@@ -199,12 +223,24 @@ class Runner:
         if mapping["mappingVersion"] != document["mapping"]:
             raise LoadError("mapping_changed")
         planned = {(f["entity"], f["sfId"]): f for f in document["items"]}
-        fresh = {(i["entity"], i["sfId"]): i for i in plan.items}
         held = {}
         created = {}
         todo = []
+        candidates = list(plan.items)
+        # What the administrator chose for each conflict. Only a conflict that is still exactly what the preview showed
+        # is resolved; the choice is sent with the item and the server checks it against what was confirmed.
+        chosen = {c["key"]: c for c in document.get("conflicts", [])}
+        fresh_conflicts = {c["key"]: c for c in plan.conflicts}
+        for key, choice in sorted((run.get("resolutions") or {}).items()):
+            wanted, now = chosen.get(key), fresh_conflicts.get(key)
+            if choice not in ("keep", "use") or wanted is None:
+                held["resolution_unknown"] = held.get("resolution_unknown", 0) + 1
+                continue
+            planned[(now["entity"], now["sfId"]) if now else tuple(key.split(":", 1))] = wanted[choice]
+            if now is not None and plan.fingerprint(now[choice]) == wanted[choice]:
+                candidates.append(now[choice])
         # (created ids of an interrupted earlier attempt are picked up below, from the CRM)
-        for item in order_items(plan):
+        for item in order_list(candidates):
             key = (item["entity"], item["sfId"])
             if key in planned and plan.fingerprint(item) == planned[key]:
                 todo.append(item)
@@ -218,6 +254,8 @@ class Runner:
         for item in todo:
             body = {"entity": item["entity"], "op": item["op"], "sfId": item["sfId"], "id": item.get("id"),
                     "set": dict(item["set"]), "expect": item["expect"], "base": item["base"], "mapping": item["mapping"]}
+            if item.get("resolution"):
+                body["resolution"] = item["resolution"]
             link = item.get("link")
             if link:
                 parent = link.get("id") or created.get(link["sfId"])

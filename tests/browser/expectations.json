@@ -988,6 +988,24 @@
               }
             ]
           }
+        },
+        {
+          "id": "conflict-review",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
         }
       ]
     }

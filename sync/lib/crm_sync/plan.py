@@ -12,8 +12,11 @@ The rule for a record that already exists is a three-way comparison of each Sale
     ours == theirs                       nothing to do (the baseline is refreshed if it does not say so)
     ours == base, theirs != base         Salesforce changed it: apply
     theirs == base, ours != base         a local edit: keep it, change nothing
-    all three differ                     a conflict: the whole record is held
+    all three differ                     a conflict: the whole record is held, unless the administrator resolves it
+                                         (see ``conflicts``): keep the CRM's value, or take Salesforce's, record by record
     no baseline for the field, differing the record is held (it cannot be told which side moved)
+    a baseline written by another mapping, or by another declared source, holds the record (one written before sources
+    declared an identity carries none, and is adopted by the first identified apply: the field hashes still guard it)
 
 A record held for any reason is never written, never guessed, and keeps the checkpoint from moving past it.
 Nothing here deletes, groups, re-parents or writes to Salesforce. Firms and contacts are matched by Salesforce id only.
@@ -27,7 +30,7 @@ from .canon import canon, digest, field_hash
 
 ENTITIES = ("Account", "Contact")
 LINK = {"Account": ("parentId", "ParentId", "Account"), "Contact": ("accountId", "AccountId", "Account")}
-HOLD_REASONS = ("conflict", "no_baseline", "mapping_changed", "duplicate_id", "shape", "required", "value_too_long",
+HOLD_REASONS = ("conflict", "no_baseline", "mapping_changed", "source_changed", "duplicate_id", "shape", "required", "value_too_long",
                 "parent_unresolved", "account_unresolved", "account_inactive", "deleted_here")
 
 
@@ -56,6 +59,7 @@ class Plan:
         self.reasons = {}
         self.held_stamps = []
         self.max_stamp = None
+        self.conflicts = []
 
     def count(self, key, n=1):
         self.counts[key] = self.counts.get(key, 0) + n
@@ -79,14 +83,19 @@ class Plan:
             "entity": item["entity"], "sfId": sf, "op": item["op"], "id": item.get("id"),
             "set": {f: field_hash(sf, f, v, f in item.get("text", ())) for f, v in sorted(item["set"].items())},
             "expect": {f: field_hash(sf, f, v, f in item.get("text", ())) for f, v in sorted(item["expect"].items())},
-            "base": dict(sorted(item["base"].items())), "link": item.get("link"),
+            "base": dict(sorted(item["base"].items())), "link": item.get("link"), "resolution": item.get("resolution"),
         }
 
     def fingerprints(self):
         return sorted((self.fingerprint(i) for i in self.items), key=lambda f: (f["entity"], f["sfId"]))
 
+    def conflict_fingerprints(self):
+        """What each conflict would do under each choice, as hashes: the choice the administrator makes is bound to this."""
+        return sorted(({"key": c["key"], "fields": c["fields"], "keep": self.fingerprint(c["keep"]), "use": self.fingerprint(c["use"])}
+                       for c in self.conflicts), key=lambda c: c["key"])
+
     def document(self):
-        return dict(self.header, items=self.fingerprints(), watermarkOut=self.watermark_out)
+        return dict(self.header, items=self.fingerprints(), conflicts=self.conflict_fingerprints(), watermarkOut=self.watermark_out)
 
     @property
     def digest(self):
@@ -97,19 +106,32 @@ class Plan:
         out["planned"] = len(self.items)
         for op in ("create", "update", "rebase"):
             out[op] = sum(1 for i in self.items if i["op"] == op)
+        if self.conflicts:
+            out["conflict_resolvable"] = len(self.conflicts)
         return out
 
+    def conflict_summary(self, limit=40):
+        """For the administrator: which records conflict, on which fields. Names only, never a value."""
+        return [{"key": c["key"], "entity": c["entity"], "recordId": c["id"], "fields": c["fields"]}
+                for c in sorted(self.conflicts, key=lambda c: c["key"])[:limit]]
 
-def compare_existing(entity, sf_id, attrs, record, fields, text_attrs, mapping_version):
+
+def compare_existing(entity, sf_id, attrs, record, fields, text_attrs, mapping_version, source=None):
     """The three-way comparison of one existing record. Returns (kind, item, kept) with kind one of
-    unchanged | rebase | update | conflict | no_baseline | mapping_changed; ``kept`` counts local edits left alone."""
+    unchanged | rebase | update | conflict | no_baseline | mapping_changed | source_changed; ``kept`` counts local edits
+    left alone. For a conflict ``item`` is not a change: it is {"fields": [...], "keep": item, "use": item}, what the
+    record would do if the administrator chose to keep the CRM's values or to take Salesforce's (or None when a
+    field also lacks a baseline, which cannot be resolved safely)."""
     stamp = parse_stamp(record.get("sfSyncBase"))
     if stamp is not None and stamp.get("mapping") != mapping_version:
         return "mapping_changed", None, 0
+    if stamp is not None and stamp.get("s") is not None and stamp.get("s") != source:
+        return "source_changed", None, 0    # a record stamped by another source is never compared with this one
     base = stamp["f"] if stamp else {}
     new_base, sets, expect = {}, {}, {}
     kept = 0
     ambiguous = conflict = needs_base = False
+    clashes = []
     for f in fields:
         text = f in text_attrs
         theirs, ours = attrs.get(f), record.get(f)
@@ -126,8 +148,11 @@ def compare_existing(entity, sf_id, attrs, record, fields, text_attrs, mapping_v
             kept += 1
         else:
             conflict = True
+            clashes.append((f, theirs, ours, t_hash))
     if conflict:
-        return "conflict", None, kept
+        if ambiguous:
+            return "conflict", None, kept
+        return "conflict", _resolutions(entity, sf_id, record, sets, expect, new_base, clashes, text_attrs, mapping_version), kept
     if ambiguous:
         return "no_baseline", None, kept
     if not sets and not needs_base:
@@ -138,7 +163,25 @@ def compare_existing(entity, sf_id, attrs, record, fields, text_attrs, mapping_v
     return item["op"], item, kept
 
 
-def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, mode, watermark_in, overlap=900):
+def _resolutions(entity, sf_id, record, sets, expect, new_base, clashes, text_attrs, mapping_version):
+    """The two things the administrator may choose for a conflicting record. Neither touches a field the CRM
+    owns. Keep: the CRM's values stay and the baseline moves to Salesforce's (so only a further Salesforce change
+    conflicts again). Use: the Salesforce values are written over the CRM's, each only if still as previewed."""
+    def item(op_sets, op_expect, choice):
+        base = dict(new_base)
+        for f, _theirs, _ours, t_hash in clashes:
+            base[f] = t_hash
+        return {"entity": entity, "sfId": sf_id, "op": "update" if op_sets else "rebase", "id": record["id"], "set": op_sets,
+                "expect": op_expect, "base": base, "mapping": mapping_version, "resolution": choice,
+                "text": [f for f in op_sets if f in text_attrs]}
+
+    keep_expect = dict(expect, **{f: ours for f, _t, ours, _h in clashes})
+    use_sets = dict(sets, **{f: theirs for f, theirs, _o, _h in clashes})
+    return {"fields": sorted(f for f, *_ in clashes), "keep": item(dict(sets), keep_expect, "keep"),
+            "use": item(use_sets, dict(keep_expect), "use")}
+
+
+def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, mode, watermark_in, overlap=900, source=None):
     """The plan for one snapshot against the CRM as read. See the module docstring for the rule."""
     mversion = mapping["mappingVersion"]
     window = None
@@ -147,7 +190,8 @@ def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, m
         effective = "incremental"
         window = _shift(watermark_in, -int(overlap))
     plan = Plan({"snapshot": snapshot.manifest_sha256, "mapping": mversion, "ownership": ownership.version,
-                 "mode": effective, "watermarkIn": watermark_in if effective == "incremental" else None})
+                 "mode": effective, "watermarkIn": watermark_in if effective == "incremental" else None, "source": source})
+    header_source = source
     plan.count("source_rows", sum(len(snapshot.rows(e)) for e in ENTITIES if snapshot.has(e)))
     text_attrs = {e: set(mapping.get("textAttributes", {}).get(e, ())) for e in ENTITIES}
     limits = {e: dict(mapping.get("maxLength", {}).get(e, {})) for e in ENTITIES}
@@ -205,7 +249,7 @@ def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, m
                 continue
             attrs = _attrs(mapper, entity, row, ctx)
             use = [f for f in fields if f in attrs and not (entity == "Contact" and f == "title" and not record.get("accountId"))]
-            kind, item, kept = compare_existing(entity, sf, attrs, record, use, text_attrs[entity], mversion)
+            kind, item, kept = compare_existing(entity, sf, attrs, record, use, text_attrs[entity], mversion, header_source)
             if kept:
                 plan.count("local_edit_kept")
             for deferred in ("emailAddress", "phoneNumber"):
@@ -214,7 +258,11 @@ def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, m
                     break
             if kind == "unchanged":
                 plan.count("unchanged")
-            elif kind in ("conflict", "no_baseline", "mapping_changed"):
+            elif kind == "conflict":
+                plan.hold("conflict", stamp)
+                if item:
+                    plan.conflicts.append(dict(item, key=f"{entity}:{sf}", entity=entity, sfId=sf, id=record["id"]))
+            elif kind in ("no_baseline", "mapping_changed", "source_changed"):
                 plan.hold(kind, stamp)
             else:
                 plan.items.append(item)
@@ -233,8 +281,12 @@ def build_plan(snapshot, mapper, mapping, ownership, crm, users, deleted_here, m
 
 def order_items(plan):
     """Parents before children: firm creates in dependency order, firm changes, contact creates, contact changes."""
+    return order_list(plan.items)
+
+
+def order_list(items):
     depth = {}
-    by_sf = {i["sfId"]: i for i in plan.items if i["entity"] == "Account" and i["op"] == "create"}
+    by_sf = {i["sfId"]: i for i in items if i["entity"] == "Account" and i["op"] == "create"}
 
     def level(sf):
         if sf not in depth:
@@ -249,7 +301,7 @@ def order_items(plan):
             return (1, 0, i["sfId"])
         return (2 if i["op"] == "create" else 3, 0, i["sfId"])
 
-    return sorted(plan.items, key=key)
+    return sorted(items, key=key)
 
 
 # ---------------------------------------------------------------------------------------------- helpers
