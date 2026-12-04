@@ -34,7 +34,7 @@ CORE_FIELDS = {
                 "account", "accounts", "description"},
 }
 CORE_LINKS = {"Account": {"contacts", "opportunities", "cases", "documents"}}
-SF_KEY_FIELDS = {"sfId", "sfOwnerId", "sfCreatedAt"}
+SF_KEY_FIELDS = {"sfId", "sfOwnerId", "sfCreatedAt", "sfSyncBase"}  # sfSyncBase: CRM-SYNC-001
 
 
 def load(*parts):
@@ -237,7 +237,7 @@ class TestDuplicateChecks(unittest.TestCase):
                                     or root == CONTROLLERS  # CRM-008
                                     or re.search(
                                         r"[\\/]Hooks[\\/](Account|Contact|Opportunity|Email|Task|"
-                                        r"IdentityAudit|SecurityEvent|BusinessAudit|FirmGroup|Export|User|UserData)$",  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
+                                        r"IdentityAudit|SecurityEvent|BusinessAudit|FirmGroup|Export|User|UserData|SyncRun|SyncSource)$",  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001; CRM-SYNC-001
                                         root), root)
 
 

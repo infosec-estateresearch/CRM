@@ -131,6 +131,20 @@
                     "edit": "all",
                     "delete": "no",
                     "stream": "all"
+                },
+                "SyncRun": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
+                },
+                "SyncSource": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
                 }
             },
             "fieldData": {
@@ -416,6 +430,20 @@
                     "edit": "no",
                     "delete": "no",
                     "stream": "all"
+                },
+                "SyncRun": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
+                },
+                "SyncSource": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
                 }
             },
             "fieldData": {
@@ -701,6 +729,20 @@
                     "edit": "no",
                     "delete": "no",
                     "stream": "all"
+                },
+                "SyncRun": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
+                },
+                "SyncSource": {
+                    "create": "no",
+                    "read": "no",
+                    "edit": "no",
+                    "delete": "no",
+                    "stream": "no"
                 }
             },
             "fieldData": {

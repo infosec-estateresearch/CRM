@@ -2005,6 +2005,193 @@ def j11_lists_group_column_and_filter(c):
     return "performed", "Account", inn["id"], {"firmGroupId": g["id"]}
 
 
+# --- J12 Salesforce Sync (CRM-SYNC-001) -----------------------------------------------------------------------------
+# The administrator-only page under Admin: start a preview from a sealed synthetic source, review counts and reasons,
+# confirm, read the result and the history, and decide a conflict record by record. The background worker service
+# (crm-sync-worker) does the host-side work; nobody runs a command during the journey, and the journey never starts the
+# worker and never touches Salesforce. A standard user is turned away. The two synthetic sources named
+# brsync-selftest.run-1 and brsyncb-selftest.run-1 (one source identity, the second a later extract in which the one
+# firm's name differs) are prepared and staged to the service user before the run (see docs/SYNC.md).
+
+SYNC_SOURCE = "brsync-selftest.run-1"
+SYNC_SOURCE_LATER = "brsyncb-selftest.run-1"
+SYNC_STEP_MS = 90000
+
+
+def sync_page(c):
+    """The page, or None when it is denied (every step opens it from a blank page)."""
+    if open_screen(c, "SalesforceSync", "[data-name=startPanel]") == "denied":
+        return None
+    return c.page
+
+
+def sync_source(c, p, name=SYNC_SOURCE):
+    values = p.locator("[data-name=source] option").evaluate_all("els => els.map(e => e.value)")
+    if name not in values:
+        raise RuntimeError("prerequisite missing: the synthetic source for the journey is not published")
+    return name
+
+
+def sync_start(c, p, mode, name=SYNC_SOURCE):
+    p.select_option("[data-name=source]", sync_source(c, p, name))
+    p.select_option("[data-name=mode]", mode)
+    p.click("button[data-action=startPreview]")
+
+
+def sync_wait(c, p, selector, text=None, ms=SYNC_STEP_MS):
+    deadline = time.time() + ms / 1000
+    while time.time() < deadline:
+        loc = p.locator(selector)
+        if loc.count() and (text is None or text in loc.first.inner_text()):
+            return
+        p.wait_for_timeout(500)
+    raise RuntimeError(f"timed out waiting for {selector} {text or ''}")
+
+
+def sync_rows(p, panel):
+    return {tr.locator("th").inner_text(): tr.locator("td").inner_text() for tr in p.locator(f"[data-name={panel}] table.salesforce-sync-table tr").all()}
+
+
+def sync_runs(c):
+    return c.admin.call("GET", "SalesforceSync/state")["runs"]
+
+
+def j12_entry_and_page(c):
+    """The Admin menu offers Salesforce Sync to an administrator; the page opens; nothing is offered to anyone else."""
+    result = open_screen(c, "Admin", ".admin-content")
+    if result == "denied":
+        return "not offered", "SyncRun", None, None
+    entry = c.page.locator("a[href='#SalesforceSync']:visible").count()
+    p = sync_page(c)
+    if p is None:
+        if entry:
+            raise RuntimeError("the Admin menu offers Salesforce Sync to someone it turns away")
+        return "not offered", "SyncRun", None, None
+    if not entry:
+        raise RuntimeError("the Admin menu does not offer Salesforce Sync")
+    text = p.inner_text("[data-name=salesforceSync]")
+    for needle in ("Start a preview", "History", "Nothing is deleted"):
+        if needle not in text:
+            raise RuntimeError(f"the Salesforce Sync page does not say '{needle}'")
+    return "performed", "SyncRun", None, None
+
+
+def j12_preview_and_cancel(c):
+    p = sync_page(c)
+    if p is None:
+        return "not offered", "SyncRun", None, None
+    sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
+    sync_start(c, p, "full")
+    # Cancel is offered while a preview waits for the processor, but the processor may take it first (the server then
+    # refuses the cancel); so cancel the finished preview, which only the administrator can move on.
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    p.click("[data-name=runPanel] button[data-action=cancelRun]")
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Cancelled")
+    if sync_runs(c)[0]["status"] != "cancelled":
+        raise RuntimeError("the cancelled preview is not recorded as cancelled")
+    return "performed", "SyncRun", None, None
+
+
+def j12_review_confirm_apply(c):
+    p = sync_page(c)
+    if p is None:
+        return "not offered", "SyncRun", None, None
+    sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
+    sync_start(c, p, "full")
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    rows = sync_rows(p, "runPanel")
+    if rows.get("Status") != "Preview ready" or not rows.get("Planned") or int(rows["Planned"]) < 1:
+        raise RuntimeError(f"the preview does not show its planned changes: {rows}")
+    page_text = p.inner_text("[data-name=salesforceSync]")
+    if "Browser Sync Firm" in page_text or "example.test" in page_text:
+        raise RuntimeError("the preview shows record content, not counts")
+    p.click("button[data-action=confirmApply]")
+    p.locator(".modal:visible [data-name=confirm]").first.click(timeout=STEP_MS)
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Completed")
+    run = sync_runs(c)[0]
+    if run["status"] != "completed" or run["kind"] != "apply" or (run["tally"] or {}).get("created", 0) < 1:
+        raise RuntimeError(f"the apply did not complete as planned: {run['status']} {run['tally']}")
+    created = c.admin.call("GET", "Account", params={"maxSize": 5, "where[0][type]": "startsWith", "where[0][attribute]": "name",
+                                                    "where[0][value]": "Browser Sync Firm"})["list"]
+    if not created:
+        raise RuntimeError("the applied sync created no firm")
+    def audited(run_id):
+        rows = c.admin.call("GET", "BusinessAudit", params={"maxSize": 50, "where[0][type]": "equals", "where[0][attribute]": "recordId",
+                                                              "where[0][value]": run_id})["list"]
+        return sorted(r["kind"] for r in rows)
+
+    if audited(run["previewRunId"]) != ["syncPreviewReady", "syncPreviewRequested"]:
+        raise RuntimeError(f"the preview was not audited step by step: {audited(run['previewRunId'])}")
+    if audited(run["id"]) != ["syncApplyStarted", "syncConfirmed", "syncRunCompleted"]:
+        raise RuntimeError(f"the apply was not audited step by step: {audited(run['id'])}")
+    return "performed", "SyncRun", None, None
+
+
+def j12_second_preview_is_empty(c):
+    p = sync_page(c)
+    if p is None:
+        return "not offered", "SyncRun", None, None
+    sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
+    sync_start(c, p, "full")
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    rows = sync_rows(p, "runPanel")
+    if int(rows.get("Planned", "0")) != 0 or rows.get("Create") not in (None, "0"):
+        raise RuntimeError(f"a repeated preview still plans changes: {rows}")
+    p.click("[data-name=runPanel] button[data-action=cancelRun]")
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Cancelled")
+    return "performed", "SyncRun", None, None
+
+
+def j12_conflict_review(c):
+    """A firm edited here and changed in Salesforce is held; the administrator decides it on the page, for that record only."""
+    p = sync_page(c)
+    if p is None:
+        return "not offered", "SyncRun", None, None
+    firms = c.admin.call("GET", "Account", params={"maxSize": 1, "orderBy": "createdAt", "order": "desc", "where[0][type]": "startsWith",
+                                                  "where[0][attribute]": "name", "where[0][value]": "Browser Sync Firm 1"})["list"]
+    if len(firms) != 1:
+        raise RuntimeError("prerequisite missing: the applied sync did not leave a 'Browser Sync Firm 1'")
+    firm = firms[0]
+    ours = firm["name"] + " ours"
+    c.admin.call("PUT", f"Account/{firm['id']}", data={"name": ours})
+    sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
+    sync_start(c, p, "full", SYNC_SOURCE_LATER)
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    rows = sync_rows(p, "runPanel")
+    if rows.get("Conflict") != "1":
+        raise RuntimeError(f"the preview does not hold the conflicting firm back: {rows}")
+    if p.locator("[data-name=conflictTable] tbody tr").count() != 1:
+        raise RuntimeError("the conflict is not listed for review")
+    listed = p.inner_text("[data-name=conflictPanel]")
+    for needle in ("Open the firm", "Name"):
+        if needle not in listed:
+            raise RuntimeError(f"the conflict list does not say '{needle}'")
+    page_text = p.inner_text("[data-name=salesforceSync]")
+    if firm["name"] in page_text or "example.test" in page_text:
+        raise RuntimeError("the conflict list shows record values, not field names")
+    held = c.admin.call("GET", f"Account/{firm['id']}")["name"]
+    if held != ours:
+        raise RuntimeError("the conflicting firm was changed before anything was chosen")
+    p.select_option("[data-name=conflictTable] [data-name=choice]", "use")
+    p.click("button[data-action=confirmApply]")
+    p.locator(".modal:visible [data-name=confirm]").first.click(timeout=STEP_MS)
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Completed")
+    run = sync_runs(c)[0]
+    if run["status"] != "completed" or (run["counts"] or {}).get("resolved_use") != 1:
+        raise RuntimeError(f"the chosen resolution was not applied as one 'use': {run['status']} {run['counts']}")
+    after = c.admin.call("GET", f"Account/{firm['id']}")["name"]
+    if after == ours or "ours" in after:
+        raise RuntimeError("the firm still has the CRM's value after 'use Salesforce's values'")
+    sync_start(c, p, "full", SYNC_SOURCE_LATER)
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    again = sync_rows(p, "runPanel")
+    if int(again.get("Planned", "0")) != 0 or again.get("Conflict") not in (None, "0") or p.locator("[data-name=conflictPanel]").count():
+        raise RuntimeError(f"the decided conflict comes back: {again}")
+    p.click("[data-name=runPanel] button[data-action=cancelRun]")
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Cancelled")
+    return "performed", "SyncRun", None, None
+
+
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
            "create-contact": j1_create_contact, "create-enquiry": j1_create_enquiry},
@@ -2048,4 +2235,7 @@ JOURNEY_STEPS = {
             "branches-panel-create": j11_branches_panel_create, "two-tabs": j11_two_tabs,
             "add-many-to-group": j11_add_many_to_group,
             "lists-group-column-and-filter": j11_lists_group_column_and_filter},
+    "J12": {"entry-and-page": j12_entry_and_page, "preview-and-cancel": j12_preview_and_cancel,
+            "review-confirm-apply": j12_review_confirm_apply, "second-preview-is-empty": j12_second_preview_is_empty,
+            "conflict-review": j12_conflict_review},
 }

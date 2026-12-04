@@ -132,7 +132,21 @@
         "OpenApi": false,
         "ExternalAccount": false,
         "EmailAccountScope": false,
-        "Ghost": false
+        "Ghost": false,
+        "SyncRun": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        },
+        "SyncSource": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        }
       },
       "fieldData": {
         "Account": {
@@ -417,7 +431,21 @@
         "Webhook": false,
         "OpenApi": false,
         "ExternalAccount": false,
-        "EmailAccountScope": false
+        "EmailAccountScope": false,
+        "SyncRun": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        },
+        "SyncSource": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        }
       },
       "fieldData": {
         "Account": {
@@ -702,7 +730,21 @@
         "Webhook": false,
         "OpenApi": false,
         "ExternalAccount": false,
-        "EmailAccountScope": false
+        "EmailAccountScope": false,
+        "SyncRun": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        },
+        "SyncSource": {
+          "create": "no",
+          "read": "no",
+          "edit": "no",
+          "delete": "no",
+          "stream": "no"
+        }
       },
       "fieldData": {
         "Account": {
@@ -880,6 +922,14 @@
     {
       "userName": "er-reader",
       "lastName": "ER Reader",
+      "roles": [
+        "ER Reader"
+      ],
+      "teams": []
+    },
+    {
+      "userName": "er-sync",
+      "lastName": "ER Sync",
       "roles": [
         "ER Reader"
       ],

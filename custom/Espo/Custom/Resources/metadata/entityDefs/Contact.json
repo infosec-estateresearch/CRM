@@ -98,6 +98,19 @@
             "layoutMassUpdateDisabled": true,
             "importDisabled": true,
             "isCustom": true
+        },
+        "sfSyncBase": {
+            "type": "text",
+            "maxLength": 4000,
+            "audited": false,
+            "isCustom": true,
+            "utility": true,
+            "layoutListDisabled": true,
+            "layoutDetailDisabled": true,
+            "layoutMassUpdateDisabled": true,
+            "layoutFiltersDisabled": true,
+            "exportDisabled": true,
+            "importDisabled": true
         }
     },
     "links": {

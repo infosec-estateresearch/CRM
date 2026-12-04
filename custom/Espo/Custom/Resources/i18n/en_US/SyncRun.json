@@ -1,0 +1,20 @@
+{
+    "labels": {
+        "SyncRun": "Sync run"
+    },
+    "scopeNames": {
+        "SyncRun": "Sync run"
+    },
+    "scopeNamesPlural": {
+        "SyncRun": "Sync runs"
+    },
+    "fields": {
+        "name": "Name",
+        "kind": "Kind",
+        "status": "Status",
+        "mode": "Mode",
+        "sourceName": "Source",
+        "counts": "Counts",
+        "reasons": "Reasons"
+    }
+}

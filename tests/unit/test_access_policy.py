@@ -261,7 +261,7 @@ class TestScopeSet(unittest.TestCase):
         self.assertEqual(len(policy.ACL_SCOPES), len(set(policy.ACL_SCOPES)))
         self.assertEqual(set(policy.MAIN_SCOPES) | set(policy.READ_ONLY_SCOPES)
                          | set(policy.UNUSED_SCOPES) | set(policy.ADMIN_MANAGED_SCOPES)
-                         | {"FirmGroup"},  # CRM-FG-001: groups are managed by ER User, read by the others
+                         | {"FirmGroup"} | set(policy.SYNC_SCOPES),  # CRM-FG-001: groups are managed by ER User, read by the others; CRM-SYNC-001: sync records, no role access
                          set(policy.ACL_ENTITY_SCOPES))
         self.assertEqual(set(policy.HUMAN_BOOLEAN), set(policy.ACL_BOOLEAN_SCOPES))
 
@@ -576,7 +576,9 @@ class TestHookFile(unittest.TestCase):
             os.path.join("UserData", "TwoFactorEvents.php"),
             os.path.join("Opportunity", "AuditDelete.php"),  # CRM-AUDIT replaces ProtectFromDelete
             os.path.join("Opportunity", "RequireLossReason.php"),
-            os.path.join("Task", "PreserveSalesforceCompletedDate.php")]))
+            os.path.join("Task", "PreserveSalesforceCompletedDate.php"),
+            os.path.join("SyncRun", "ProtectSyncRun.php"), os.path.join("SyncSource", "ProtectSyncSource.php"),   # CRM-SYNC-001
+            os.path.join("Account", "ProtectSyncBase.php"), os.path.join("Contact", "ProtectSyncBase.php")]))   # CRM-SYNC-001: the baseline
 
     def test_braces_balance(self):
         code = policy._code(policy.load_hook())

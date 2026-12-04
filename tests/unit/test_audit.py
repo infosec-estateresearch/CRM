@@ -57,7 +57,8 @@ class TestBusinessAuditEntity(unittest.TestCase):
 
     def test_its_kinds_are_the_three_audited_actions(self):
         kinds = load(RES, "metadata", "entityDefs", "BusinessAudit.json")["fields"]["kind"]["options"]
-        self.assertEqual(kinds, ["exportCompleted", "enquiryDeleted", "enquiryRestored"])
+        self.assertEqual(kinds[:3], ["exportCompleted", "enquiryDeleted", "enquiryRestored"])
+        # CRM-SYNC-001 adds exactly the nine sync kinds after them (pinned in test_sync.py)
 
     def test_the_write_option_is_one_no_api_request_can_carry(self):
         hook = read(CUSTOM, "Hooks", "BusinessAudit", "ProtectBusinessAudit.php")

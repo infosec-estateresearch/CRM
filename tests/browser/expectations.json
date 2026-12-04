@@ -913,6 +913,101 @@
           "declarations": {}
         }
       ]
+    },
+    "J12": {
+      "title": "salesforce sync",
+      "steps": [
+        {
+          "id": "entry-and-page",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "preview-and-cancel",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "review-confirm-apply",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "second-preview-is-empty",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "conflict-review",
+          "entity": "SyncRun",
+          "expect": {
+            "administrator": "performed",
+            "user": "not offered"
+          },
+          "declarations": {
+            "user": [
+              {
+                "type": "client-access-denied",
+                "console": [
+                  "Espo.Exceptions.AccessDenied"
+                ]
+              }
+            ]
+          }
+        }
+      ]
     }
   }
 }

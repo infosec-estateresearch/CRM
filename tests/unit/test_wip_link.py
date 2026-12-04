@@ -363,7 +363,10 @@ class TestDiffScope(unittest.TestCase):
                                                 "client/custom/src/views/account/panels/group-members.js",
                                                 "client/custom/src/views/contact/fields/accounts.js",
                                                 # ... and the group's Members panel (add many firms).
-                                                "client/custom/src/views/firm-group/panels/members.js"]))
+                                                "client/custom/src/views/firm-group/panels/members.js",
+                                                # CRM-SYNC-001: the administrator-only Salesforce Sync page.
+                                                "client/custom/src/controllers/salesforce-sync.js",
+                                                "client/custom/src/views/salesforce-sync/index.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])
