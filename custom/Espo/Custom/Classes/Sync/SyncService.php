@@ -5,12 +5,16 @@ namespace Espo\Custom\Classes\Sync;
 use Espo\Core\Exceptions\BadRequest;
 use Espo\Core\Exceptions\Conflict;
 use Espo\Core\Exceptions\Forbidden;
+use Espo\Core\FieldValidation\FieldValidationManager;
 use Espo\Core\Utils\Json;
 use Espo\Core\Utils\Metadata;
 use Espo\Custom\Classes\Audit\BusinessAuditor;
 use Espo\Entities\User;
 use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
+use Espo\ORM\Query\SelectBuilder;
+use Closure;
+use stdClass;
 use Throwable;
 
 /**
@@ -64,9 +68,12 @@ class SyncService
     private const LOCK = 'erm-salesforce-sync';
     private const TEXT_LIMIT = 3900;
 
+    /** @param ?Closure $mutex Replaces the database lock in tests: fn(callable $work): mixed */
     public function __construct(
         private EntityManager $entityManager,
         private Metadata $metadata,
+        private FieldValidationManager $validation,
+        private ?Closure $mutex = null,
     ) {}
 
     // ---------------------------------------------------------------- the one-run-at-a-time lock
@@ -74,6 +81,10 @@ class SyncService
     /** @template T @param callable():T $work @return T */
     private function exclusively(callable $work): mixed
     {
+        if ($this->mutex !== null) {
+            return ($this->mutex)(fn() => $this->entityManager->getTransactionManager()->run(fn() => $work()));
+        }
+
         $pdo = $this->entityManager->getPDO();
         $got = $pdo->query("SELECT GET_LOCK('" . self::LOCK . "', 15)")->fetchColumn();
 
@@ -149,7 +160,7 @@ class SyncService
             'mappingVersion' => $run->get('mappingVersion'), 'ownershipVersion' => $run->get('ownershipVersion'),
             'watermarkIn' => $run->get('watermarkIn'), 'watermarkOut' => $run->get('watermarkOut'),
             'counts' => $this->decode($run->get('counts')), 'reasons' => $this->decode($run->get('reasons')),
-            'errorCode' => $run->get('errorCode'), 'requestedByName' => $run->get('requestedByName'),
+            'tally' => $this->decode($run->get('tally')), 'errorCode' => $run->get('errorCode'), 'requestedByName' => $run->get('requestedByName'),
             'requestedAt' => $run->get('requestedAt'), 'confirmedByName' => $run->get('confirmedByName'),
             'confirmedAt' => $run->get('confirmedAt'), 'startedAt' => $run->get('startedAt'), 'finishedAt' => $run->get('finishedAt'),
         ];
@@ -374,8 +385,19 @@ class SyncService
         return $this->exclusively(function () use ($instance): ?array {
             $this->interruptSilent();
 
-            if ($this->entityManager->getRDBRepository(self::RUN)->where(['status' => ['running', 'applying']])->findOne()) {
-                return null;
+            $active = $this->entityManager->getRDBRepository(self::RUN)->where(['status' => ['running', 'applying']])->findOne();
+
+            if ($active) {
+                // The processor that holds the run asks again (it was restarted, or a reply was lost): it gets the same
+                // run back, with no second "started" audit. Any other processor gets nothing while a run is active.
+                if ((string) $active->get('claimedBy') !== $instance) {
+                    return null;
+                }
+
+                $active->set('heartbeatAt', $this->now());
+                $this->save($active);
+
+                return $this->describe($active) + ['resumed' => true];
             }
 
             $run = $this->entityManager->getRDBRepository(self::RUN)->forUpdate()
@@ -452,48 +474,57 @@ class SyncService
         });
     }
 
-    public function heartbeat(string $runId, string $instance, mixed $counts): void
+    public function heartbeat(string $runId, string $instance): void
     {
-        $this->exclusively(function () use ($runId, $instance, $counts): void {
+        $this->exclusively(function () use ($runId, $instance): void {
             $run = $this->owned($runId, $instance, ['running', 'applying']);
-            $run->set(['heartbeatAt' => $this->now(), 'counts' => json_encode($this->cleanCounts($counts) + $this->decode($run->get('counts'))) ?: '{}']);
+            $run->set('heartbeatAt', $this->now());
             $this->save($run);
         });
     }
 
-    /** @param array<string, mixed> $result @return array<string, mixed> */
-    public function finish(string $runId, string $instance, string $outcome, array $result): array
+    /**
+     * The end of an apply. What is stored comes from the server's own tally of the items it handled (applyItem), the
+     * plan size fixed at the preview, and what the engine held back before sending; the engine's own claim of success
+     * is never used. "Completed" needs every planned item applied and nothing refused, failed, changed or held back.
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    public function finish(string $runId, string $instance, array $result): array
     {
-        if (!in_array($outcome, ['completed', 'partial', 'failed'], true)) {
-            throw new BadRequest('The outcome must be completed, partial or failed.');
-        }
-
-        return $this->exclusively(function () use ($runId, $instance, $outcome, $result): array {
+        return $this->exclusively(function () use ($runId, $instance, $result): array {
             $run = $this->owned($runId, $instance, ['applying']);
-            $counts = $this->cleanCounts($result['counts'] ?? []);
+            $counts = $this->decode($run->get('counts'));
+            $tally = $this->decode($run->get('tally'));
+            $held = $this->cleanCounts($result['held'] ?? []);
             $error = substr((string) ($result['errorCode'] ?? ''), 0, 60);
-            $planned = (int) ($counts['planned'] ?? -1);
-            $clean = ($counts['changed_after_preview'] ?? 0) === 0 && ($counts['refused'] ?? 0) === 0 && ($counts['failed'] ?? 0) === 0
-                && $planned === (int) ($counts['applied'] ?? 0) + (int) ($counts['unchanged'] ?? 0);
+            $planned = (int) ($counts['planned'] ?? 0);
+            $applied = (int) ($tally['created'] ?? 0) + (int) ($tally['updated'] ?? 0) + (int) ($tally['rebased'] ?? 0);
+            $bad = (int) ($tally['changed'] ?? 0) + (int) ($tally['refused'] ?? 0) + (int) ($tally['failed'] ?? 0) + array_sum($held);
 
-            // "Completed" is stored only when the counts say everything planned was done; anything else is not.
-            if ($outcome === 'completed' && !$clean) {
-                $outcome = 'failed';
-                $error = 'counts_inconsistent';
-            }
-
-            if ($outcome === 'partial' && $clean) {
+            if ($error === '' && $bad === 0 && $applied === $planned) {
                 $outcome = 'completed';
+            } elseif ($applied > 0) {
+                $outcome = 'partial';
+            } else {
+                $outcome = 'failed';
             }
 
-            $watermark = $outcome === 'completed' ? substr((string) ($result['watermarkOut'] ?? ''), 0, 32) : null;
-            $run->set(['status' => $outcome, 'counts' => json_encode($counts) ?: '{}', 'errorCode' => $error ?: null,
+            if ($error === '' && $outcome !== 'completed') {
+                $error = $applied === $planned || $bad > 0 ? 'items_not_applied' : 'items_missing';
+            }
+
+            $watermark = $outcome === 'completed' ? substr((string) ($result['watermarkOut'] ?? ''), 0, 32) : '';
+            $tally['applied'] = $applied;
+            $tally['held_by_engine'] = array_sum($held);
+            $run->set(['status' => $outcome, 'tally' => json_encode($tally) ?: '{}', 'errorCode' => $error ?: null,
                 'watermarkOut' => $watermark ?: null, 'finishedAt' => $this->now()]);
             $this->save($run);
             $kind = ['completed' => self::KIND_COMPLETED, 'partial' => self::KIND_PARTIAL, 'failed' => self::KIND_FAILED][$outcome];
             $actor = $this->actorOf($run);
-            $this->auditor($actor)->record($kind, self::RUN, (string) $run->getId(), (string) $run->get('name'), (int) ($counts['applied'] ?? 0),
-                substr(json_encode(['counts' => $counts, 'error' => $error ?: null, 'watermark' => $watermark]) ?: '', 0, self::TEXT_LIMIT), $actor);
+            $this->auditor($actor)->record($kind, self::RUN, (string) $run->getId(), (string) $run->get('name'), $applied,
+                substr(json_encode(['planned' => $planned, 'tally' => $tally, 'error' => $error ?: null, 'watermark' => $watermark ?: null]) ?: '', 0, self::TEXT_LIMIT), $actor);
 
             return $this->describe($run);
         });
@@ -513,23 +544,79 @@ class SyncService
         return $table;
     }
 
-    private static function same(mixed $a, mixed $b): bool
+    /** One value as the sync compares it: blank is blank, a list is order-insensitive, a number equals its text. */
+    public static function same(mixed $a, mixed $b): bool
     {
         $norm = static function (mixed $v): mixed {
             if ($v === '' || $v === [] || $v === null) {
                 return null;
             }
 
-            return is_array($v) ? json_encode($v) : (is_numeric($v) && !is_string($v) ? (string) $v : $v);
+            if (is_array($v)) {
+                $v = array_values($v);
+                sort($v);
+
+                return json_encode($v);
+            }
+
+            return is_string($v) ? trim($v) : (is_bool($v) ? ($v ? '1' : '0') : (is_numeric($v) ? (string) $v : $v));
         };
 
         return $norm($a) === $norm($b);
     }
 
+    /** @return list<string> */
+    private function listOf(mixed $value): array
+    {
+        return is_array($value) ? array_values(array_filter($value, 'is_string')) : [];
+    }
+
+    private function bump(string $runId, string $key): void
+    {
+        $run = $this->run($runId, true);
+        $tally = $this->decode($run->get('tally'));
+        $tally[$key] = (int) ($tally[$key] ?? 0) + 1;
+        $run->set(['tally' => json_encode($tally) ?: '{}', 'heartbeatAt' => $this->now()]);
+        $this->save($run);
+    }
+
+    private function lookup(string $type, string $sfId, bool $deleted): ?Entity
+    {
+        $repository = $this->entityManager->getRDBRepository($type);
+
+        if (!$deleted) {
+            return $repository->forUpdate()->where(['sfId' => $sfId])->findOne();
+        }
+
+        $query = SelectBuilder::create()->from($type)->withDeleted()->where(['sfId' => $sfId, 'deleted' => true])->build();
+
+        return $repository->clone($query)->findOne();
+    }
+
+    /** @return list<string> the Salesforce ids of firms or contacts that were deleted here (never recreated by a sync) */
+    public function deletedSfIds(string $type): array
+    {
+        $this->ownership($type);
+        $query = SelectBuilder::create()->from($type)->withDeleted()->select(['id', 'sfId'])
+            ->where(['deleted' => true, 'sfId!=' => null])->build();
+        $out = [];
+
+        foreach ($this->entityManager->getRDBRepository($type)->clone($query)->sth()->find() as $row) {
+            $out[] = (string) $row->get('sfId');
+        }
+
+        return $out;
+    }
+
     /**
-     * Creates, or updates, one firm or contact for the run that is applying. An update changes only fields on the
-     * Salesforce-owned list, and only if each field it replaces still holds the value the engine saw ("expect"); the
-     * row is locked while that is checked. Returns the outcome as data: applied, exists, changed or refused.
+     * Creates, or updates, one firm or contact for the run that is applying. Three operations:
+     * - create: the record does not exist; fields on the Salesforce-owned and create-only lists are set;
+     * - update: only Salesforce-owned fields, and each one it replaces must still hold the value the engine saw
+     *   (expect covers every field of set), checked under a row lock;
+     * - rebase: nothing changes but the stored baseline (the CRM already holds the Salesforce value).
+     * The baseline written is stamped with this run, so the same item sent twice (a lost reply) is recognised and not
+     * counted twice. The record is saved through the normal save (identity rules and audit run) after the platform's own
+     * field validation. Every outcome is tallied on the run row, in the same transaction as the write it describes.
      *
      * @param array<string, mixed> $item
      * @return array<string, mixed>
@@ -547,88 +634,146 @@ class SyncService
         $ownership = $this->ownership($type);
         $set = is_array($item['set'] ?? null) ? $item['set'] : [];
         $expect = is_array($item['expect'] ?? null) ? $item['expect'] : [];
-        $base = is_array($item['base'] ?? null) ? $item['base'] : [];
         $sfId = (string) ($item['sfId'] ?? '');
+        $recordId = (string) ($item['id'] ?? '');
 
-        if (!preg_match('/^[A-Za-z0-9]{15,18}$/', $sfId) || !in_array($op, ['create', 'update'], true)) {
+        if (!preg_match('/^[A-Za-z0-9]{15,18}$/', $sfId) || !in_array($op, ['create', 'update', 'rebase'], true)) {
             throw new BadRequest('The item is not valid.');
         }
 
-        $allowed = array_merge($ownership['salesforce'] ?? [], $op === 'create' ? ($ownership['createOnly'] ?? []) : []);
+        $owned = $this->listOf($ownership['salesforce'] ?? []);
+        $allowed = $op === 'create' ? array_merge($owned, $this->listOf($ownership['createOnly'] ?? [])) : $owned;
 
         foreach (array_keys($set) as $field) {
             if (!in_array($field, $allowed, true)) {
+                $this->exclusively(fn() => $this->bump($runId, 'refused'));
+
                 return ['result' => 'refused', 'reason' => 'field_not_allowed'];
             }
         }
 
-        $stamp = $this->stamp($base, (int) ($item['mapping'] ?? 0), $ownership['salesforce'] ?? []);
+        if ($op !== 'create' && ($op === 'update' ? $set === [] : $set !== [])) {
+            throw new BadRequest('The item is not valid.');
+        }
+
+        $stamp = $this->stamp($item['base'] ?? [], (int) ($item['mapping'] ?? 0), $owned, $sfId, $runId);
 
         try {
-            return $this->entityManager->getTransactionManager()->run(function () use ($type, $op, $item, $set, $expect, $sfId, $stamp, $ownership): array {
-                $repository = $this->entityManager->getRDBRepository($type);
-                $existing = $repository->forUpdate()->where(['sfId' => $sfId])->findOne();
+            $outcome = $this->exclusively(function () use ($type, $op, $set, $expect, $sfId, $recordId, $stamp, $owned, $runId, $instance): array {
+                $this->owned($runId, $instance, ['applying']);
+                $existing = $this->lookup($type, $sfId, false);
 
                 if ($op === 'create') {
                     if ($existing) {
-                        return ['result' => 'exists', 'id' => $existing->getId()];
+                        return $this->stampedBy($existing, $runId) ? ['result' => 'already', 'id' => $existing->getId()]
+                            : $this->tally($runId, ['result' => 'changed', 'reason' => 'record_appeared'], 'changed');
+                    }
+
+                    if ($this->lookup($type, $sfId, true)) {
+                        return $this->tally($runId, ['result' => 'refused', 'reason' => 'deleted_here'], 'refused');
                     }
 
                     $entity = $this->entityManager->getNewEntity($type);
                     $entity->set($set);
                     $entity->set(['sfId' => $sfId, 'sfSyncBase' => $stamp]);
                 } else {
-                    $id = (string) ($item['id'] ?? '');
+                    if (!$existing || ($recordId !== '' && (string) $existing->getId() !== $recordId)) {
+                        return $this->tally($runId, ['result' => 'changed', 'reason' => 'record_gone_or_replaced'], 'changed');
+                    }
 
-                    if (!$existing || (string) $existing->getId() !== $id) {
-                        return ['result' => 'changed', 'reason' => 'record_gone_or_replaced'];
+                    if ($this->stampedBy($existing, $runId)) {
+                        return ['result' => 'already', 'id' => $existing->getId()];
+                    }
+
+                    foreach (array_keys($set) as $field) {
+                        if (!array_key_exists($field, $expect)) {
+                            return $this->tally($runId, ['result' => 'refused', 'reason' => 'expect_missing'], 'refused');
+                        }
                     }
 
                     foreach ($expect as $field => $value) {
-                        if (!in_array($field, $ownership['salesforce'] ?? [], true) || !self::same($existing->get($field), $value)) {
-                            return ['result' => 'changed', 'reason' => 'changed_after_preview'];
+                        if (!in_array($field, $owned, true) || !self::same($existing->get($field), $value)) {
+                            return $this->tally($runId, ['result' => 'changed', 'reason' => 'changed_after_preview'], 'changed');
                         }
                     }
 
                     $entity = $existing;
                     $entity->set($set);
-                    $entity->set(['sfSyncBase' => $this->mergeStamp((string) $existing->get('sfSyncBase'), $stamp)]);
+                    $entity->set('sfSyncBase', $this->mergeStamp((string) $existing->get('sfSyncBase'), $stamp));
                 }
 
+                $this->validate($entity, $set);
                 $this->entityManager->saveEntity($entity, [self::WRITE_OPTION => true]);
+                $key = ['create' => 'created', 'update' => 'updated', 'rebase' => 'rebased'][$op];
 
-                return ['result' => 'applied', 'id' => $entity->getId()];
+                return $this->tally($runId, ['result' => 'applied', 'id' => $entity->getId()], $key);
             });
+
+            return $outcome;
         } catch (Forbidden | BadRequest $e) {
-            // The identity rules (a retired firm takes no new contact, a loop, a duplicate) refuse a record, not the run.
-            return ['result' => 'refused', 'reason' => 'rule', 'status' => $e instanceof Forbidden ? 403 : 400];
+            // A rule (a retired firm takes no new contact, a loop, a value the field refuses) stops this record, not the run.
+            $this->exclusively(fn() => $this->bump($runId, 'refused'));
+
+            return ['result' => 'refused', 'reason' => $e instanceof Forbidden ? 'rule' : 'invalid', 'status' => $e instanceof Forbidden ? 403 : 400];
         } catch (Conflict) {
+            $this->exclusively(fn() => $this->bump($runId, 'changed'));
+
             return ['result' => 'changed', 'reason' => 'in_progress_elsewhere'];
         } catch (Throwable $e) {
-            $this->logFailure($e);
+            // Class name only: a message could carry a value.
+            error_log('Salesforce Sync: a record write failed (' . get_class($e) . ').');
+
+            try {
+                $this->exclusively(fn() => $this->bump($runId, 'failed'));
+            } catch (Throwable) {
+                // the tally then falls short and the run cannot complete
+            }
 
             return ['result' => 'failed', 'reason' => 'write_failed'];
         }
     }
 
-    private function logFailure(Throwable $e): void
+    /** @param array<string, mixed> $outcome @return array<string, mixed> */
+    private function tally(string $runId, array $outcome, string $key): array
     {
-        // Class name only: a message could carry a value.
-        error_log('Salesforce Sync: a record write failed (' . get_class($e) . ').');
+        $this->bump($runId, $key);
+
+        return $outcome;
     }
 
-    /** The baseline written with the record: the hash of each Salesforce-owned field's imported value. */
-    private function stamp(array $base, int $mapping, array $fields): string
+    private function validate(Entity $entity, array $set): void
+    {
+        $data = new stdClass();
+
+        foreach ($set as $field => $value) {
+            $data->{$field} = $value;
+        }
+
+        $this->validation->process($entity, $data);
+    }
+
+    private function stampedBy(Entity $entity, string $runId): bool
+    {
+        $stamp = json_decode((string) $entity->get('sfSyncBase'), true);
+
+        return is_array($stamp) && ($stamp['run'] ?? null) === $runId;
+    }
+
+    /**
+     * The baseline written with the record: for each Salesforce-owned field, a short hash of the imported value, keyed
+     * by the record's Salesforce id and the field. The engine computes the hashes from the snapshot; no value is kept.
+     */
+    private function stamp(mixed $base, int $mapping, array $fields, string $sfId, string $runId): string
     {
         $out = [];
 
-        foreach ($base as $field => $hash) {
+        foreach (is_array($base) ? $base : [] as $field => $hash) {
             if (in_array($field, $fields, true) && is_string($hash) && preg_match('/^[0-9a-f]{16}$/', $hash)) {
                 $out[$field] = $hash;
             }
         }
 
-        return json_encode(['v' => 1, 'mapping' => $mapping, 'f' => $out]) ?: '';
+        return json_encode(['v' => 1, 'mapping' => $mapping, 'run' => $runId, 'f' => $out]) ?: '';
     }
 
     private function mergeStamp(string $current, string $new): string
@@ -642,6 +787,6 @@ class SyncService
 
         $merged = is_array($old) && ($old['mapping'] ?? null) === ($add['mapping'] ?? null) ? ($old['f'] ?? []) : [];
 
-        return json_encode(['v' => 1, 'mapping' => $add['mapping'] ?? 0, 'f' => array_merge($merged, $add['f'] ?? [])]) ?: '';
+        return json_encode(['v' => 1, 'mapping' => $add['mapping'] ?? 0, 'run' => $add['run'] ?? '', 'f' => array_merge($merged, $add['f'] ?? [])]) ?: '';
     }
 }

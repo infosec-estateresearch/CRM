@@ -102,7 +102,6 @@
         "sfSyncBase": {
             "type": "text",
             "maxLength": 4000,
-            "readOnly": true,
             "audited": false,
             "isCustom": true,
             "utility": true,

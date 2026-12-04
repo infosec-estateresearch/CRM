@@ -155,6 +155,11 @@
         "modifiedBy": {
             "type": "link",
             "readOnly": true
+        },
+        "tally": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 4000
         }
     },
     "links": {

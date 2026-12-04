@@ -24,7 +24,7 @@ use Espo\Entities\User;
 class SyncRoute implements Action
 {
     private const ADMIN = ['state', 'preview', 'confirm', 'cancel'];
-    private const PROCESSOR = ['claim', 'sources', 'preview-result', 'heartbeat', 'finish', 'item'];
+    private const PROCESSOR = ['claim', 'sources', 'previewresult', 'heartbeat', 'finish', 'item', 'deletedids'];
 
     public function __construct(
         private SyncService $service,
@@ -60,10 +60,11 @@ class SyncRoute implements Action
             'cancel' => $this->service->cancel($this->user, $text('runId')),
             'claim' => ['run' => $this->service->claim($this->user, $text('instance'))],
             'sources' => $this->publish($body),
-            'preview-result' => $this->service->previewResult($text('runId'), $text('instance'), $body),
-            'heartbeat' => $this->beat($body, $text('runId'), $text('instance')),
-            'finish' => $this->service->finish($text('runId'), $text('instance'), $text('outcome'), $body),
+            'previewresult' => $this->service->previewResult($text('runId'), $text('instance'), $body),
+            'heartbeat' => $this->beat($text('runId'), $text('instance')),
+            'finish' => $this->service->finish($text('runId'), $text('instance'), $body),
             'item' => $this->service->applyItem($text('runId'), $text('instance'), $body),
+            'deletedids' => ['sfIds' => $this->service->deletedSfIds($text('entity'))],
         };
 
         return ResponseComposer::json($data);
@@ -77,10 +78,10 @@ class SyncRoute implements Action
         return ['ok' => true];
     }
 
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function beat(array $body, string $runId, string $instance): array
+    /** @return array<string, mixed> */
+    private function beat(string $runId, string $instance): array
     {
-        $this->service->heartbeat($runId, $instance, $body['counts'] ?? []);
+        $this->service->heartbeat($runId, $instance);
 
         return ['ok' => true];
     }

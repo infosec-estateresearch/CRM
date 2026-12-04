@@ -40,6 +40,7 @@ ACL_ENTITY_SCOPES = [
     "IdentityAudit",  # added by CRM-IDINT-001 (custom entity; written by the server only)
     "BusinessAudit",  # added by CRM-AUDIT (export, enquiry delete and restore audit; written by the server only)
     "FirmGroup",  # added by CRM-FG-001 (custom entity: firm groups; membership changes only by the guarded move)
+    "SyncRun", "SyncSource",  # added by CRM-SYNC-001 (written by the sync service only; no role reaches them)
 ]
 ACL_BOOLEAN_SCOPES = [
     "Activities", "Calendar", "EmailAccountScope", "ExternalAccount", "GlobalStream", "Import",
@@ -63,6 +64,10 @@ READ_ONLY_LEVEL_ROW = {"read": "yes", "edit": "no"}
 # Added by CRM-004: reference data that admins maintain. Human roles read all and
 # change nothing (admins bypass role ACL); ER Import creates and edits, never deletes.
 ADMIN_MANAGED_SCOPES = ["ServiceType"]
+# CRM-SYNC-001: the sync's own records. No business role has any access; administrators reach them only through
+# the Salesforce Sync screen and the server's own rules (the ACL bypass of an administrator does not bypass the
+# protection hooks), and the sync processor account only through the sync routes.
+SYNC_SCOPES = ["SyncRun", "SyncSource"]
 # Boolean scopes for the human roles; ER Import has every boolean scope false except
 # Import (CRM-006): EspoCRM 10.0.12 CheckFromAddress refuses a non-admin creating an
 # Email whose from is not their own unless the Import scope is granted.
@@ -120,16 +125,17 @@ _FIXED = dict({s: read_only_row(s) for s in READ_ONLY_SCOPES},
               **{s: False for s in UNUSED_SCOPES})
 _HUMAN_ADMIN_MANAGED = {s: _row("no", "no", "no") for s in ADMIN_MANAGED_SCOPES}  # CRM-004
 _IMPORT_ADMIN_MANAGED = {s: _row("yes", "all", "no") for s in ADMIN_MANAGED_SCOPES}  # CRM-004
-_HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED)
+_SYNC_NONE = {s: {"create": "no", "read": "no", "edit": "no", "delete": "no", "stream": "no"} for s in SYNC_SCOPES}
+_HUMAN = dict(_FIXED, **HUMAN_BOOLEAN, **_HUMAN_ADMIN_MANAGED, **_SYNC_NONE)
 EXPECTED_DATA = {
     USER: dict({"Account": _row("yes", "all", "no"), "Contact": _row("yes", "all", "no"),
                 "Opportunity": _row("yes", "all", "all"), "Email": _row("yes", "no", "no"),  # CRM-AUDIT: enquiry delete is audited
                 "FirmGroup": _row("yes", "all", "no")},  # CRM-FG-001: both user types manage groups; nobody deletes one
                **{a: _row("yes", "all", "all") for a in ACTIVITIES}, **_HUMAN),
     IMPORT: dict({s: _row("yes", "all", "no") for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **IMPORT_BOOLEAN,
-                  **_IMPORT_ADMIN_MANAGED),
+                  **_IMPORT_ADMIN_MANAGED, **_SYNC_NONE),
     READER: dict({s: read_only_row(s) for s in MAIN_SCOPES}, FirmGroup=read_only_row("FirmGroup"), **_FIXED, **READER_BOOLEAN,
-                 **_HUMAN_ADMIN_MANAGED),
+                 **_HUMAN_ADMIN_MANAGED, **_SYNC_NONE),
 }
 
 
