@@ -1181,8 +1181,8 @@ class TestNames(unittest.TestCase):
 
 class TestUsers(Base):
     def test_users_json(self):
-        role_map = {"profiles": {"Profile A": {"teams": ["Enquiries"], "roles": ["ER Staff"]}},
-                    "userRoles": {"Role C": {"teams": ["Ancillary intake"], "roles": ["ER Intake"]}},
+        role_map = {"profiles": {"Profile A": {"teams": ["Enquiries"], "roles": ["ER User"]}},
+                    "userRoles": {"Role C": {"teams": ["Ancillary intake"], "roles": ["ER User"]}},
                     "legacyShared": {"sfIds": [fx.U_SHARED], "firstName": "Ancillary Services",
                                      "lastName": "(shared, legacy)", "teams": ["Ancillary intake"], "roles": []}}
         rm = os.path.join(self.tmp, "rm.json")
@@ -1197,7 +1197,7 @@ class TestUsers(Base):
         self.assertEqual(set(users[fx.U1]), {"sfId", "userName", "firstName", "lastName", "emailAddress",
                                              "isActive", "teams", "roles"})
         self.assertEqual((users[fx.U1]["teams"], users[fx.U1]["roles"]),
-                         (["Ancillary intake", "Enquiries"], ["ER Intake", "ER Staff"]))
+                         (["Ancillary intake", "Enquiries"], ["ER User"]))
         self.assertEqual(users[fx.U2]["teams"], [])            # unmapped profile: nothing guessed
         self.assertIs(users[fx.U_INACTIVE]["isActive"], False)  # D5
         s = users[fx.U_SHARED]

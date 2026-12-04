@@ -1,4 +1,5 @@
 {
+    "exportDisabled": true,
     "massActions": {
         "delete": {
             "disabled": true

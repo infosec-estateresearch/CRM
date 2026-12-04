@@ -34,7 +34,7 @@ CORE_FIELDS = {
                 "account", "accounts", "description"},
 }
 CORE_LINKS = {"Account": {"contacts", "opportunities", "cases", "documents"}}
-SF_KEY_FIELDS = {"sfId", "sfOwnerId", "sfCreatedAt"}
+SF_KEY_FIELDS = {"sfId", "sfOwnerId", "sfCreatedAt", "sfSyncBase"}  # sfSyncBase: CRM-SYNC-001
 
 
 def load(*parts):
@@ -187,6 +187,10 @@ class TestAccountLayouts(unittest.TestCase):
             self.assertIn(name, set(self.links) | CORE_LINKS["Account"])
         panels = load("metadata", "clientDefs", "Account.json")["relationshipPanels"]
         for name, panel in panels.items():
+            if "layout" not in panel:  # CRM-ACC-001A: unavailable-action settings of a core panel
+                # CRM-UX-001: and the firm's group field offers only active groups.
+                self.assertIn(name, CORE_LINKS["Account"] | {"firmGroup"})
+                continue
             self.assertIn(name, self.links)
             self.assertTrue(os.path.isfile(os.path.join(RES, "layouts", "Account",
                                                         panel["layout"] + ".json")))
@@ -233,7 +237,7 @@ class TestDuplicateChecks(unittest.TestCase):
                                     or root == CONTROLLERS  # CRM-008
                                     or re.search(
                                         r"[\\/]Hooks[\\/](Account|Contact|Opportunity|Email|Task|"
-                                        r"IdentityAudit)$",  # CRM-IDINT-001: Contact, IdentityAudit
+                                        r"IdentityAudit|SecurityEvent|BusinessAudit|FirmGroup|Export|User|UserData|SyncRun|SyncSource)$",  # CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001; CRM-SYNC-001
                                         root), root)
 
 
@@ -272,7 +276,11 @@ class TestControllers(unittest.TestCase):
         names = sorted(f[:-4] for f in os.listdir(CONTROLLERS) if f.endswith(".php"))
         # CRM-IDINT-001R: merge is refused by recordDefs actions.merge.disabled, so the Account and
         # Contact merge controllers of CRM-IDINT-001 are gone again.
-        self.assertEqual(names, sorted(self.custom_entity_scopes()))
+        # CRM-AUDIT: Opportunity is the one platform scope with a controller of its own (the guarded, audited restore).
+        # CRM-FG-001: Account is the other: its controller adds one action, moveToGroup, and nothing else.
+        self.assertEqual([n for n in names if n not in ("Opportunity", "Account")], sorted(self.custom_entity_scopes()))
+        self.assertIn("Opportunity", names)
+        self.assertIn("Account", names)
 
     @unittest.skipUnless(shutil.which("php"), "php not installed")
     def test_controllers_lint(self):

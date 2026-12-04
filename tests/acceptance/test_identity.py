@@ -5,7 +5,7 @@ browser there). It is the operator stage's proof, against a disposable synthetic
 stack with the candidate deployed:
 
     export CRM_BASE_URL=http://<host>:<port>
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...      # never stored
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...      # never stored
     export CRM_ACCESS_OUTPUT_DIR=<existing 0700 directory>       # new 0600 password files go here
     export CRM_IDENTITY_IMPORT_KEY_FILE=<file with CRM_IMPORT_API_KEY=...>   # the ER Import key
     # Operator-supplied commands, run without a shell (argv split like a shell would), no secrets in them:
@@ -43,6 +43,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import account_setup  # noqa: E402
 import crm_api  # noqa: E402
 import identity_matrix as matrix  # noqa: E402
 import identity_report  # noqa: E402
@@ -54,20 +55,14 @@ ENV_IMPORT_KEY_FILE = "CRM_IDENTITY_IMPORT_KEY_FILE"
 ENV_FAULT_ON, ENV_FAULT_OFF = "CRM_AUDIT_FAULT_ON_CMD", "CRM_AUDIT_FAULT_OFF_CMD"
 ENV_AGE, ENV_RUN, ENV_COUNT = "CRM_CLEANUP_AGE_CMD", "CRM_CLEANUP_RUN_CMD", "CRM_DB_COUNT_CMD"
 ENV_SEEDED = "CRM_SEEDED_EXCEPTION_IDS"
-REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_PASSWORD, ENV_OUTPUT_DIR,
+REQUIRED_ENV = (crm_api.ENV_BASE_URL, crm_api.ENV_USERNAME, crm_api.ENV_SECRET_FILE, ENV_OUTPUT_DIR,
                 ENV_IMPORT_KEY_FILE, ENV_FAULT_ON, ENV_FAULT_OFF, ENV_AGE, ENV_RUN, ENV_COUNT)
 
 USERS = [
-    {"sfId": "ZZZIDI000000001AAA", "userName": "idi.staff", "firstName": "Identity", "lastName": "Staff",
-     "emailAddress": "idi.staff@example.test", "isActive": True, "teams": ["Enquiries"], "roles": ["ER Staff"]},
-    {"sfId": "ZZZIDI000000002AAA", "userName": "idi.intake", "firstName": "Identity", "lastName": "Intake",
-     "emailAddress": "idi.intake@example.test", "isActive": True, "teams": ["Ancillary intake"],
-     "roles": ["ER Intake"]},
-    {"sfId": "ZZZIDI000000003AAA", "userName": "idi.manager", "firstName": "Identity", "lastName": "Manager",
-     "emailAddress": "idi.manager@example.test", "isActive": True, "teams": ["Firm management"],
-     "roles": ["ER Manager"]},
+    {"sfId": "ZZZIDI000000001AAA", "userName": "idi.user", "firstName": "Identity", "lastName": "User",
+     "emailAddress": "idi.user@example.test", "isActive": True, "teams": ["Enquiries"], "roles": ["ER User"]},
 ]
-USER_OF_KIND = {"staff": "idi.staff", "intake": "idi.intake", "manager": "idi.manager"}
+USER_OF_KIND = {"user": "idi.user"}
 SF_IDS = {u["userName"]: u["sfId"] for u in USERS}
 
 ADMIN = None
@@ -161,7 +156,9 @@ def setUpModule():
     passwords = provision()
     CLIENTS["admin"] = ADMIN
     for kind, name in USER_OF_KIND.items():
-        CLIENTS[kind] = crm_api.EspoClient(base, name, passwords[name])
+        # A new or reset account holds a temporary password: enrol its authenticator and choose its own password.
+        own, secret = account_setup.onboard(base, name, passwords[name])
+        CLIENTS[kind] = crm_api.EspoClient(base, name, own, totp_secret=secret)
         rows = ADMIN.list_all("User", crm_api.where_params([("equals", "userName", name)]))
         USER_IDS[kind] = rows[0]["id"]
     CLIENTS["import"] = ApiKeyClient(base, read_key(os.environ[ENV_IMPORT_KEY_FILE]))
@@ -420,6 +417,7 @@ def act(w, route, client):
         return [observe(lambda: client.call(method, path, data=body))]
     if route == "mass_update":
         data = {"parentFirm": {"parentId": w.p2}, "primaryFirm": {"accountId": w.p2},
+                "contactFirmLink": {"accountsIds": [w.p1, w.p2, w.p3]},
                 "enquiryFirm": {"accountId": w.p2}, "successor": {"identityStatus": "retired"}}[rel]
         return [observe(lambda: mass(client, "update", E, [w.record], data))]
     if route == "delete":

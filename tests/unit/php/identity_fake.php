@@ -151,25 +151,83 @@ namespace CrmTest {
         }
     }
 
+    /** A select over the fake rows: equality conditions only; locking, limits and column lists change nothing here. */
     class FakeSelectBuilder extends \Espo\ORM\Repository\RDBSelectBuilder
     {
-        public function __construct(private FakePlatform $platform, private Select $query)
-        {}
+        private array $conditions = [];
+
+        public function __construct(private FakePlatform $platform, private string|Select $from)
+        {
+            if ($from instanceof Select) {
+                $this->conditions = $from->getRaw()['whereClause'] ?? [];
+            }
+        }
+
+        private function type(): string
+        {
+            return is_string($this->from) ? $this->from : $this->from->getFrom();
+        }
+
+        public function where($clause = [], $value = null): static
+        {
+            $this->conditions = array_merge($this->conditions, is_array($clause) ? $clause : [$clause => $value]);
+
+            return $this;
+        }
+
+        public function forUpdate(): static
+        {
+            return $this;
+        }
+
+        public function sth(): static
+        {
+            return $this;
+        }
+
+        public function select($select = [], ?string $alias = null): static
+        {
+            return $this;
+        }
+
+        public function limit(?int $offset = null, ?int $limit = null): static
+        {
+            return $this;
+        }
 
         public function find(): \Espo\ORM\EntityCollection|\Espo\ORM\SthCollection
         {
-            return new \Espo\ORM\EntityCollection($this->platform->selectAll($this->query));
+            return new \Espo\ORM\EntityCollection($this->platform->selectWhere($this->type(), $this->conditions));
+        }
+
+        public function findOne(): ?\Espo\ORM\Entity
+        {
+            foreach ($this->find() as $entity) {
+                return $entity;
+            }
+
+            return null;
         }
     }
 
     class FakeRepository extends \Espo\ORM\Repository\RDBRepository
     {
-        public function __construct(private FakePlatform $platform)
+        public function __construct(private FakePlatform $platform, private string $type = '')
         {}
 
         public function clone(Select $query): \Espo\ORM\Repository\RDBSelectBuilder
         {
             return new FakeSelectBuilder($this->platform, $query);
+        }
+
+        public function where($clause = [], $value = null): \Espo\ORM\Repository\RDBSelectBuilder
+        {
+            return (new FakeSelectBuilder($this->platform, $this->type))->where($clause, $value);
+        }
+
+        public function forUpdate(): \Espo\ORM\Repository\RDBSelectBuilder
+        {
+            return new FakeSelectBuilder($this->platform, $this->type);
         }
     }
 
@@ -287,6 +345,11 @@ namespace CrmTest {
             $this->invoker = new GeneralInvoker();
         }
 
+        public function userForTest(): FakeUser
+        {
+            return $this->user;
+        }
+
         public function guard(): \Espo\Custom\Classes\Identity\IdentityGuard
         {
             return new \Espo\Custom\Classes\Identity\IdentityGuard(
@@ -374,7 +437,7 @@ namespace CrmTest {
 
         public function getRDBRepository(string $entityType): \Espo\ORM\Repository\RDBRepository
         {
-            return new FakeRepository($this);
+            return new FakeRepository($this, $entityType);
         }
 
         public function saveEntity(Entity $entity, array $options = []): void
@@ -465,6 +528,18 @@ namespace CrmTest {
             return $out;
         }
 
+        /** CRM-AUDIT: the business audit rows as kind:entityType:recordId:rowCount. */
+        public function businessAudits(): array
+        {
+            $out = [];
+
+            foreach ($this->rows['BusinessAudit'] ?? [] as $a) {
+                $out[] = $a['kind'] . '/' . $a['entityType'] . '/' . $a['recordId'] . '/' . ($a['rowCount'] ?? '-');
+            }
+
+            return $out;
+        }
+
         // ---- hooks ----------------------------------------------------------------------------
 
         /** @return list<object> hooks of a scope that have the hook method, ordered like HookManager */
@@ -479,7 +554,7 @@ namespace CrmTest {
             $list = [];
             $dir = $this->customDir . '/Hooks/' . $scope;
 
-            foreach (glob($dir . '/{Identity,Protect}*.php', GLOB_BRACE) ?: [] as $file) {
+            foreach (glob($dir . '/{Identity,Protect,Audit}*.php', GLOB_BRACE) ?: [] as $file) {
                 $class = 'Espo\\Custom\\Hooks\\' . $scope . '\\' . basename($file, '.php');
 
                 if (!class_exists($class) || !method_exists($class, $name)) {
@@ -487,7 +562,13 @@ namespace CrmTest {
                 }
 
                 $constructor = (new \ReflectionClass($class))->getConstructor();
-                $hook = $constructor ? new $class($this->guard()) : new $class();
+                $needs = $constructor?->getParameters()[0]?->getType()?->getName();
+                $hook = !$constructor ? new $class()
+                    : ($needs === 'Espo\\Custom\\Classes\\Audit\\BusinessAuditor'
+                        ? new $class(new \Espo\Custom\Classes\Audit\BusinessAuditor($this, $this->user))
+                        : ($needs === 'Espo\\Entities\\User'          // CRM-OUTLOOK-001: ProtectArchivedEmail takes the signed-in user
+                            ? new $class($this->user)
+                            : new $class($this->guard())));
                 $list[] = [$class::$order ?? 9, $hook];
             }
 
@@ -532,7 +613,7 @@ namespace CrmTest {
             /** @var FakeEntity $entity */
             $type = $entity->getEntityType();
 
-            if ($type === 'IdentityAudit') {
+            if ($type === 'IdentityAudit' || $type === 'BusinessAudit') {
                 $this->saveAudit($entity, $options);
 
                 return;
@@ -592,7 +673,9 @@ namespace CrmTest {
 
         private function saveAudit(FakeEntity $audit, array $options): void
         {
-            $this->runHooks('IdentityAudit', 'beforeSave', $audit, $options);
+            $type = $audit->getEntityType();
+
+            $this->runHooks($type, 'beforeSave', $audit, $options);
 
             if ($this->failAudit || ($this->failAuditAfter > 0 && ++$this->auditWrites >= $this->failAuditAfter)) {
                 throw new \RuntimeException('storage unwritable');
@@ -605,10 +688,10 @@ namespace CrmTest {
             $row = $audit->f;
 
             if ($this->lieOnReadBack) {
-                $row['newValue'] = 'x';
+                $row[$type === 'IdentityAudit' ? 'newValue' : 'recordId'] = 'x';
             }
 
-            $this->rows['IdentityAudit'][$audit->getId()] = $row;
+            $this->rows[$type][$audit->getId()] = $row;
             $audit->setAsNotNew();
         }
 
@@ -910,14 +993,33 @@ namespace CrmTest {
         /** @return list<FakeEntity> */
         public function selectAll(Select $query): array
         {
-            $type = $query->getFrom();
-            $where = $query->getRaw()['whereClause'] ?? [];
+            return $this->selectWhere($query->getFrom(), $query->getRaw()['whereClause'] ?? []);
+        }
+
+        /** @return list<FakeEntity> the rows (or junction rows) whose columns equal the conditions */
+        public function selectWhere(string $type, array $where): array
+        {
             $items = [];
+
+            if ($type === 'AccountContact') {
+                foreach ($this->junction as $row) {
+                    if ($this->matches($row, $where)) {
+                        $e = new FakeEntity($type, false);
+                        $e->f = $row;
+                        $e->fetched = $row;
+                        $items[] = $e;
+                    }
+                }
+
+                return $items;
+            }
+
+            $rest = array_diff_key($where, ['id' => 1]);
 
             foreach (array_keys($this->rows[$type] ?? []) as $id) {
                 $ids = (array) ($where['id'] ?? [$id]);
 
-                if (in_array($id, $ids, true)) {
+                if (in_array($id, $ids, true) && $this->matches($this->rows[$type][$id], $rest)) {
                     $items[] = $this->load($type, (string) $id);
                 }
             }

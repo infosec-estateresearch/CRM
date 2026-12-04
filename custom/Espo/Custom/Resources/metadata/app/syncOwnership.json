@@ -1,0 +1,72 @@
+{
+    "version": 2,
+    "notes": "Which side owns each field once a record exists. salesforce: a Salesforce change is applied when the CRM still holds what was last imported; a field changed on both sides is held as a conflict. createOnly: set when the record is made, never changed by a sync afterwards (phones and emails are here: they are not synced yet). immutable: the Salesforce id. ermOwned: never written by a sync, whatever Salesforce holds: the FirmID, the group, the identity status, the successor, teams, enquiries and all activities.",
+    "entities": {
+        "Account": {
+            "salesforce": [
+                "name",
+                "website",
+                "description",
+                "type",
+                "industry",
+                "learningPlatformAccess",
+                "billingAddressStreet",
+                "billingAddressCity",
+                "billingAddressState",
+                "billingAddressPostalCode",
+                "billingAddressCountry",
+                "shippingAddressStreet",
+                "shippingAddressCity",
+                "shippingAddressState",
+                "shippingAddressPostalCode",
+                "shippingAddressCountry"
+            ],
+            "createOnly": [
+                "phoneNumber",
+                "sfOwnerId",
+                "sfCreatedAt",
+                "assignedUserId",
+                "parentId"
+            ],
+            "immutable": [
+                "sfId"
+            ],
+            "ermOwned": [
+                "firmGroupId",
+                "identityStatus",
+                "successorId",
+                "teamsIds"
+            ]
+        },
+        "Contact": {
+            "salesforce": [
+                "firstName",
+                "lastName",
+                "title",
+                "salutationName",
+                "addressStreet",
+                "addressCity",
+                "addressState",
+                "addressPostalCode",
+                "addressCountry"
+            ],
+            "createOnly": [
+                "emailAddress",
+                "phoneNumberData",
+                "sfOwnerId",
+                "sfCreatedAt",
+                "assignedUserId",
+                "accountId"
+            ],
+            "immutable": [
+                "sfId"
+            ],
+            "ermOwned": [
+                "accountsIds",
+                "identityStatus",
+                "successorId",
+                "teamsIds"
+            ]
+        }
+    }
+}

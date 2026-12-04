@@ -1276,7 +1276,7 @@ class TestExport(unittest.TestCase):
                     ["dev", "--base-url", f"http://{ACCESS['CRM_BIND_IP']}:8180", "--out", out],
                     transport=FakeListTransport({}), environ={"CRM_RUNTIME_DIR": runtime})
             self.assertEqual(code, 2)
-            self.assertIn("CRM_ADMIN_PASSWORD", err.getvalue())
+            self.assertIn("CRM_TOOL_SECRET_FILE", err.getvalue())
 
 
 

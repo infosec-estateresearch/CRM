@@ -29,18 +29,23 @@ ROUTES = [
     "supplied_id", "retire", "supersede", "cleanup_job",
 ]
 
-KINDS = ["admin", "staff", "intake", "manager", "import"]
+KINDS = ["admin", "user", "import"]  # CRM-ACC-001A: Administrator, User, and the importer
 
-# Human roles of config/access/roles.json (the kinds above are admin, these three, and the importer).
-HUMAN_KINDS = ["staff", "intake", "manager"]
-ROLE_OF_KIND = {"staff": "ER Staff", "intake": "ER Intake", "manager": "ER Manager", "import": "ER Import"}
+# Human roles of config/access/roles.json (the kinds above are admin, this one, and the importer).
+HUMAN_KINDS = ["user"]
+ROLE_OF_KIND = {"user": "ER User", "import": "ER Import"}
 
 # The record kind each relationship's record belongs to (the record that changes).
 RECORD_OF = {"parentFirm": "Account", "primaryFirm": "Contact", "contactFirmLink": "Contact",
              "enquiryFirm": "Opportunity", "successor": "Account"}
 
 # Kinds allowed mass update (massUpdatePermission in config/access/roles.json).
-MASS_UPDATE_KINDS = ["admin", "manager"]
+MASS_UPDATE_KINDS = ["admin", "user"]
+
+# CRM-ACC-001B (item 2): no kind changes an identity relationship or status by mass update. The server answers
+# 403 and the data is unchanged (the platform alone would ignore the field and answer success).
+MASS_UPDATE_REFUSED = ("a mass update of an identity relationship or the identity status is refused by the "
+                       "server for every kind, administrators included (CRM-ACC-001B item 2)")
 
 REFUSED_ROUTES = {
     "bulk_link": "bulk linking would change many identity relationships without a per-record audit",
@@ -58,7 +63,6 @@ NA = {
     ("primaryFirm", "unlink_other_side"): "a contact's primary firm is a belongsTo link with no link endpoint; covered by record_edit",
     ("enquiryFirm", "link_other_side"): "an enquiry's firm is a belongsTo link with no link endpoint; covered by record_edit",
     ("enquiryFirm", "unlink_other_side"): "an enquiry's firm is a belongsTo link with no link endpoint; covered by record_edit",
-    ("contactFirmLink", "mass_update"): "mass update changes fields, and the firm links are not a mass-updatable field",
     ("parentFirm", "retire"): "retiring changes the identity status only",
     ("primaryFirm", "retire"): "retiring changes the identity status only",
     ("contactFirmLink", "retire"): "retiring changes the identity status only",
@@ -84,7 +88,7 @@ def expectation(relationship, route, kind):
         return "na", NA[(relationship, route)]
     if route == "mass_update":
         if kind in MASS_UPDATE_KINDS:
-            return "either", "mass update is allowed to this kind; it must still be audited"
+            return "refused", MASS_UPDATE_REFUSED
         return "refused", "this kind has no mass update permission"
     if relationship == "successor":
         if route in ("link_owner_side", "link_other_side", "unlink_owner_side", "unlink_other_side"):

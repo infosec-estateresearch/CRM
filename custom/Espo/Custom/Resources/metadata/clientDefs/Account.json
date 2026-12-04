@@ -3,9 +3,22 @@
         "branches": {
             "layout": "listForBranches",
             "create": true,
-            "select": true
+            "select": false,
+            "selectDisabled": true,
+            "unlinkDisabled": true,
+            "removeDisabled": true
+        },
+        "contacts": {
+            "removeDisabled": true,
+            "unlinkDisabled": true
+        },
+        "firmGroup": {
+            "selectPrimaryFilterName": "active"
         }
     },
+    "removeDisabled": true,
+    "massRemoveDisabled": true,
+    "mergeDisabled": true,
     "menu": {
         "detail": {
             "buttons": [
@@ -16,9 +29,20 @@
                     "actionFunction": "openWip",
                     "acl": "read",
                     "aclScope": "Account",
-                    "style": "default"
+                    "style": "default",
+                    "configCheck": "wipActionOffered"
                 }
             ]
         }
+    },
+    "bottomPanels": {
+        "detail": [
+            {
+                "name": "groupMembers",
+                "label": "Group Members",
+                "view": "custom:views/account/panels/group-members",
+                "index": 1.5
+            }
+        ]
     }
 }

@@ -1,4 +1,7 @@
 {
+    "labels": {
+        "Group Members": "Group Members"
+    },
     "fields": {
         "type": "Tier",
         "industry": "Industry",
@@ -9,14 +12,16 @@
         "billingAddress": "Firm Address",
         "identityStatus": "Identity status",
         "successor": "Successor",
-        "predecessors": "Predecessors"
+        "predecessors": "Predecessors",
+        "firmGroup": "Group"
     },
     "links": {
         "parent": "Head Office",
         "branches": "Branches",
         "opportunities": "Enquiries",
         "successor": "Successor",
-        "predecessors": "Predecessors"
+        "predecessors": "Predecessors",
+        "firmGroup": "Group"
     },
     "options": {
         "type": {

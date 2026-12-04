@@ -10,7 +10,7 @@ This page is written for the build. It is not the identity register or the resto
 
 - **FirmID** is `Account.id`; **ContactID** is `Contact.id`. `sfId` is a legacy cross-reference only.
 - **Identity relationships:** a firm's parent firm (`parentFirm`), a contact's primary firm (`primaryFirm`), a contact's other firm links (`contactFirmLink`), an enquiry's firm (`enquiryFirm`) and a successor link (`successor`). A status change is audited as `status`.
-- **Account kinds:** an administrator, every human role (`ER Staff`, `ER Intake`, `ER Manager`) and the import service account (`ER Import`).
+- **Account kinds:** an administrator, the one human role (`ER User`) and the import service account (`ER Import`).
 
 ## 2. What the release enforces
 
@@ -19,7 +19,7 @@ This page is written for the build. It is not the identity register or the resto
 | Audit or fail (3.1, R2) | `Classes/Identity/IdentityAuditor.php` writes one `IdentityAudit` record and reads it back. On any failure it throws `Forbidden` and the change is refused. **Every change is one database transaction** (CRM-IDINT-001R2): a save of a firm, contact or enquiry through `entityDefs.<Entity>.transactionalSave`, and each relate, unrelate and mass relate, with every hook and the audit, through the relation object of the ERm repository (`Classes/Identity/IdentityRepository.php`, `IdentityRelation.php`, declared by `entityDefs.<Entity>.repositoryClassName`). **A save** is audited in the before-save hook, **a relation change** in the after-relation hook, **a create** in the after-save hook; a refusal or a failed audit rolls the whole change back, audit records written in it included. **There are no compensating writes**: no refusal depends on a later write, so nothing is committed unaudited even when audit storage fails and every other write fails too (R2). **No in-request memory of an audit record survives a rolled-back change** (S3): the guard's per-request link ledger is forgotten when the repository's save or the relation object's transaction fails. |
 | Audit protection (3.2) | `Hooks/IdentityAudit/ProtectIdentityAudit.php`: a record is created only with a save option that only server code sets, and is never edited or deleted. `recordDefs/IdentityAudit.json` also disables mass delete and mass update. Administrators bypass role ACL, not hooks. Every role reads the audit and nobody creates, edits or deletes it. |
 | Primary firm (3.3) | `IdentityGuard`: the primary firm must be among the linked firms in the same save; unlinking the primary firm from either side is refused by the record unlink hook (a clean refusal before anything changes) and, for code that unrelates through the ORM directly, by the after-unrelate hook (which puts the link back). Setting another linked firm as primary, or clearing the primary firm, in the same change is allowed. Existing exceptions are not repaired: `scripts/identity_report.py` lists them. |
-| No loss (3.4) | Delete: `recordDefs/{Account,Contact}.json` `beforeDeleteHookClassNameList` (the record delete hook) and `Hooks/{Account,Contact}/IdentityBeforeRemove.php` (the ORM remove, so mass delete and any code that removes a record are covered). Mass delete: `massActions.delete.disabled`. **Merge: `actions.merge.disabled`**, which the platform's merge route (`POST /api/v1/Action`) honours. `ER Manager`'s contact delete level is `no`. Cleanup never removes them: see the settings row. |
+| No loss (3.4) | Delete: `recordDefs/{Account,Contact}.json` `beforeDeleteHookClassNameList` (the record delete hook) and `Hooks/{Account,Contact}/IdentityBeforeRemove.php` (the ORM remove, so mass delete and any code that removes a record are covered). Mass delete: `massActions.delete.disabled`. **Merge: `actions.merge.disabled`**, which the platform's merge route (`POST /api/v1/Action`) honours. `ER User`'s contact delete level is `no`. Cleanup never removes them: see the settings row. |
 | Retire and supersede (3.5) | `Account` and `Contact` have `identityStatus` (`active`, `retired`, `superseded`), `successor` and `predecessors`. Any role that may edit the record may change them (option (a)); `IdentityGuard` refuses a self, cyclic, wrong-kind or missing successor. Setting a successor by linking is refused (record link and unlink hooks, then the after hooks). The `branchesIds` and `predecessorsIds` of a record save are refused (record create and update hooks): they change through the link routes, which audit the identifier they replace. A mistaken or test record is retired or superseded, never deleted. |
 | Settings (3.6) | `config/release-settings.json`: `cleanupDeletedRecords` false, `cleanupAudit` false, `cleanupActionHistoryPeriod` `6 months`, `cleanupAuthLogPeriod` `13 months`; applied and read back by `scripts/deploy_release.sh` (step 6b). The scopes `Account`, `Contact`, `Opportunity` and `IdentityAudit` also carry `preserveAuditLog`. |
 | Identifiers only from ERm (3.7) | The platform assigns a new record's identifier **before** the before-save hooks run, and its API discards a client-supplied one (`Core/Record/Service.php`); a request that supplies one is therefore performed with ERm's own identifier (and audited), never with the supplied one. CSV import is refused: `Tools/Import/Import.php` saves each row with the `import` option and hooks active, and `IdentityBeforeSave` refuses it. (`importable: false` in the scopes only hides the client menu; the server never reads it.) No human role holds the Import scope. |
@@ -41,7 +41,8 @@ The platform can report one change twice (when a contact's primary firm is clear
 
 | Route | How it is covered |
 |---|---|
-| Record create, record edit, mass update | `BeforeSave` / `AfterSave` hooks on Account, Contact and Opportunity |
+| Record create, record edit | `BeforeSave` / `AfterSave` hooks on Account, Contact and Opportunity |
+| Mass update (CRM-ACC-001B) | **Refused, for every account including administrators, when the request carries an identity relationship or the identity status** (a firm's parent firm, successor, status and link lists; a contact's primary and linked firms, successor and status; an enquiry's firm), whichever way it is written (`values`, `actions`, or the older flat body; ids, names and columns). The route `POST /MassAction` is replaced by `Classes/Identity/Api/PostMassAction.php` (`Resources/routes.json`), which refuses with 403 **before** the platform schedules an idle mass action; the `update` action of the three entities (`recordDefs`) refuses again (`Classes/Identity/MassAction/MassUpdate.php`) and then runs the platform's action. The rules are `IdentityPolicy::massUpdateProtected`, applied by `MassUpdateGuard`. The platform's own field exclusion would ignore the field and answer success, which the identity suite does not accept as a refusal. The fields are also hidden from the mass update screen (`layoutMassUpdateDisabled`). Ordinary fields and audited single-record changes are unchanged |
 | Link and unlink from either side, panel selection | record link and unlink hooks (refusals), then `AfterRelate` / `AfterUnrelate` hooks (audit; a refusal rolls the relation transaction back) |
 | Link-multiple saved with a record (a contact's firms) | `AfterRelate` / `AfterUnrelate`, because the platform saves it by relating |
 | Bulk linking | `relationships.<link>.massLink` is `false` for every identity link, so `Core/Record/Service::massLink` refuses it; `AfterMassRelate` hooks refuse code that mass-relates through the ORM, and the relation transaction leaves nothing linked |
@@ -62,7 +63,7 @@ The platform can report one change twice (when a contact's primary firm is clear
 ## 5. The primary-firm report
 
 ```
-export CRM_BASE_URL=...  CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...
+export CRM_BASE_URL=...  CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...
 python3 scripts/identity_report.py
 ```
 
@@ -92,7 +93,7 @@ The operator stage runs the rest: deploy with the real release scripts, the live
 - **Mass relate by code** (not reachable from any application route, since `massLink` is off) is refused by the `AfterMassRelate` hooks and rolled back with its transaction.
 - A contact's status and successor are on the API and the firm's detail layout, not on a custom Contact layout (the core Contact layouts are not overridden, see [ACCESS.md](ACCESS.md)).
 - Host-level and database-level tampering remains possible (3.2): someone with database access can change or delete an audit record and any identifier. The independent identity register and restore reconciliation (CRM-OPS-001) are the answer to that, not this work order.
-- WIP is on hold: the "Open WIP / Revenue" item and handler are unchanged.
+- WIP is on hold: the "Open WIP / Revenue" item is hidden for every user (CRM-ACC-001A, `docs/WIP-LINK.md`); its handler is unchanged.
 
 ## 8. Platform facts relied on (rule 3C.1)
 
@@ -120,3 +121,26 @@ Paths are under `application/Espo/` of the pinned reference; `tests/unit/test_pl
 | `entityDefs.<Entity>.repositoryClassName` selects the repository; the relation object returned by `getRelation` (`RDBRelation`, not final) carries every relate, unrelate and mass relate | `Core/ORM/ClassNameProvider.php`, `ORM/Repository/RDBRepository.php`, `ORM/Repository/RDBRelation.php` |
 | `entityAcl.<Entity>.systemWriteForbidden` is read by the system restriction used by the script record and entity functions and by CSV import; it does not restrict the record API | `Core/Acl/SystemRestriction.php`, `Core/Formula/Utils/EntityUtil.php`, `Tools/Import/Import.php` |
 | A script addition to the link list of the record in hand is persisted by that record's save | `Core/FieldProcessing/Relation/LinkMultipleSaver.php` |
+
+## 9. CRM-IDINT-002: two narrow corrections (development)
+
+Found while building CRM-UX-001, and corrected before any Salesforce sync write. This does not reopen the identity project: every control above is unchanged and none gains an exemption.
+
+**A. No new link from a contact to a retired or superseded firm.**
+
+- **Refused:** a *new* firm link, or a new primary firm, to a firm whose status is retired or superseded. The refusal is a 400 and nothing changes (and no audit record is written for it).
+- **Routes:** a contact create or edit (`accountId`, `accountsIds`); the link routes from either side (`Contact/{id}/accounts`, `Account/{id}/contacts`, `Account/{id}/contactsPrimary`, including a list of ids); and, as a backstop that runs inside the change's own transaction, any other relate (`IdentityGuard::linkChanged`). Mass relate is already refused. A contact import is already refused (`import` option); the importer's own create request (`POST Contact` with the Salesforce id) is refused the same way and the loader records it as `write_rejected`.
+- **How:** the firm is read with a row lock (`FOR UPDATE`) inside the transaction, so a retirement made at the same moment waits and is seen.
+- **History is kept:** links the contact already has stay whatever the firm's status becomes. Other edits, the same list saved again, unlinking, moving the primary away from a retired firm, and retiring or superseding a firm that has contacts are all still allowed. Nothing is substituted: a refused link never becomes a link to the successor.
+- **Controlled resolution:** unlink the retired firm; set another linked, active firm as primary; or reactivate the firm (an audited status change).
+- **Not changed:** enquiries (the Architect's direction named contacts only).
+
+**B. No self-parenting and no head-office loop.**
+
+- **Refused:** `parentId` equal to the firm itself, or any head office whose chain above leads back to the firm (or into a loop already there), by a firm edit and by the branches link route. Clearing a head office is always allowed. The firm that is a new record cannot loop.
+- **Concurrency:** the firm's own row is locked first and every firm on the chain is read with a locking read, inside the change's transaction. Two changes made at the same moment that would together make a loop are taken one after the other (the second sees the first) or one is stopped by a deadlock. A deadlock (or lock timeout, or the platform's "no active transaction" that follows the database ending a deadlock victim) is answered 409 "Another change to the same firms was in progress ... Try again", never a server error. Proved by live rounds of two and of three simultaneous changes (`TestConcurrentChanges`).
+- **Audited single-record changes are unchanged:** one `parentFirm` audit record for each real change.
+
+**Existing anomalies are reported, not repaired.** `php command.php identity-anomalies [--ids]` (run in the application container) prints the number of self-parent firms, firms whose head-office chain loops or leads into a loop, and contacts linked to retired or superseded firms, with record identifiers only on request. It writes nothing. A firm that only leads into an existing loop cannot be given a new head office until the loop is resolved by hand; that is deliberate.
+
+**Evidence and limits.** PHP harness: 65 new cases (`identity_expected.txt`); live: `tests/acceptance/test_identity_fix_live.py`. Not proved: behaviour under sustained load, or on a database other than the development one; the deadlock rate under heavy concurrent editing (a deadlock is a retryable refusal, not a failure of the rule).

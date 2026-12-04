@@ -8,6 +8,9 @@
     "massActions": {
         "delete": {
             "disabled": true
+        },
+        "update": {
+            "implementationClassName": "Espo\\Custom\\Classes\\Identity\\MassAction\\MassUpdate"
         }
     },
     "beforeCreateHookClassNameList": [
@@ -45,6 +48,9 @@
             "massLink": false
         },
         "predecessors": {
+            "massLink": false
+        },
+        "firmGroup": {
             "massLink": false
         }
     }

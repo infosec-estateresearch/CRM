@@ -29,6 +29,7 @@ import check_access as ca  # noqa: E402
 import release  # noqa: E402
 import seed_synthetic  # noqa: E402
 from test_check_access import host, private  # noqa: E402
+from tooling_env import tooling_env  # noqa: E402
 
 TEN, _, ONE_NINE_TWO = ca.RFC1918
 BIND = host(private(ONE_NINE_TWO, 33), 7)
@@ -180,6 +181,25 @@ class TestBetaBindPolicy(unittest.TestCase):
                     self.assertNotEqual(errors, [])
                     if key != "network_mode" or svc != ca.EDGE_SERVICE:
                         self.assertIn(f"{svc}: key {key!r} is not allowed", errors)
+        # CRM-AUDIT: a log bound is allowed, but only in the one shape.
+        for svc in ("crm-db", "crm-app", "crm-daemon", ca.EDGE_SERVICE):
+            with self.subTest(service=svc, logging="good"):
+                d = self.doc()
+                d["services"][svc]["logging"] = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}}
+                self.assertEqual(ca.check_beta_compose(d), [])
+        for bad in ({"driver": "syslog", "options": {"max-size": "10m", "max-file": "5"}},
+                    {"driver": "json-file"},
+                    {"driver": "json-file", "options": {"max-size": "10m"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5", "labels": "x"}},
+                    {"driver": "json-file", "options": {"max-size": "lots", "max-file": "5"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "0"}},
+                    {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}, "extra": 1},
+                    "json-file", None):
+            with self.subTest(logging=bad):
+                d = self.doc()
+                d["services"]["crm-app"]["logging"] = bad
+                self.assertIn("crm-app: logging must be the json-file driver with max-size and max-file only",
+                              ca.check_beta_compose(d))
         for key in ("cap_drop", "read_only", "security_opt", "user", "network_mode"):
             with self.subTest(service="crm-db", edge_only_key=key):
                 d = self.doc()
@@ -829,7 +849,7 @@ exec "$REAL_PY" "$@"
 
 class TestExportBetaBaseUrl(BetaStackEnv):
     def export(self, url, *args):
-        extra = {"CRM_ADMIN_USERNAME": "u", "CRM_ADMIN_PASSWORD": "p", "REAL_PY": sys.executable}
+        extra = {**tooling_env(), "REAL_PY": sys.executable}
         if url is not None:
             extra["CRM_BASE_URL"] = url
         fake_py = os.path.join(self.bin, "python3")
@@ -1121,7 +1141,7 @@ class TestReleaseBundle(unittest.TestCase):
 
 def DEPLOY_INPUTS(tmp):  # noqa: N802
     """CRM-007R: the inputs deploy_release.sh requires before it starts."""
-    return {"CRM_ADMIN_USERNAME": "a", "CRM_ADMIN_PASSWORD": "p",
+    return {**tooling_env(),
             "CRM_PROVISION_KEY_FILE": os.path.join(tmp, "new-key.env")}
 
 
@@ -1352,11 +1372,11 @@ sys.path.insert(0, os.path.join(REPO, "tests", "acceptance"))
 import test_beta_safe as bs  # noqa: E402
 
 KEY = "NOT-A-REAL-BETA-KEY"
-ADMIN_USER = "fake-admin-user-q7"
+ADMIN_USER = "er-tooling"  # a named account, not a secret (CRM-ACC-001B item 9)
 ADMIN_PASS = "NOT-A-REAL-ADMIN-PASSWORD-9z"
 ADMIN_TOKEN = base64.b64encode(f"{ADMIN_USER}:{ADMIN_PASS}".encode()).decode()
-ADMIN_ENV = {"CRM_ADMIN_USERNAME": ADMIN_USER, "CRM_ADMIN_PASSWORD": ADMIN_PASS}
-SECRETS = (KEY, ADMIN_USER, ADMIN_PASS, ADMIN_TOKEN)
+ADMIN_ENV = tooling_env(ADMIN_USER, ADMIN_PASS)
+SECRETS = (KEY, ADMIN_PASS, ADMIN_TOKEN)
 ROLE_NAMES = bs.role_names()
 
 
@@ -1534,9 +1554,11 @@ class TestBetaSafeSuite(unittest.TestCase):
 
     def test_role_check_fails_never_skips_without_admin_credentials(self):
         base = {"CRM_BASE_URL": "http://127.0.0.1:8280", bs.ENV_KEY_FILE: self.key_file}
-        cases = {"no username": {"CRM_ADMIN_PASSWORD": ADMIN_PASS},
-                 "no password": {"CRM_ADMIN_USERNAME": ADMIN_USER},
-                 "empty username": {"CRM_ADMIN_USERNAME": "", "CRM_ADMIN_PASSWORD": ADMIN_PASS},
+        file = tooling_env(ADMIN_USER, ADMIN_PASS)["CRM_TOOL_SECRET_FILE"]
+        cases = {"no username": {"CRM_TOOL_SECRET_FILE": file},
+                 "no secret file": {"CRM_TOOL_USERNAME": ADMIN_USER},
+                 "empty username": {"CRM_TOOL_USERNAME": "", "CRM_TOOL_SECRET_FILE": file},
+                 "a person, not a tooling account": {"CRM_TOOL_USERNAME": "admin", "CRM_TOOL_SECRET_FILE": file},
                  "neither": {}}
         for name, admin in cases.items():
             with self.subTest(case=name):
@@ -1544,7 +1566,8 @@ class TestBetaSafeSuite(unittest.TestCase):
                 result, out = self.run_suite(fake, environ={**base, **admin}, admin=False)
                 self.assertEqual(self.failed(result), ["test_roles_from_config_exist"], out)
                 self.assertEqual((result.testsRun, len(result.skipped)), (5, 0))
-                self.assertIn("CRM_ADMIN_USERNAME and CRM_ADMIN_PASSWORD must be set", out)
+                self.assertIn("CRM_TOOL_USERNAME and CRM_TOOL_SECRET_FILE must be set"
+                              if name != "a person, not a tooling account" else "is not a named tooling account", out)
                 self.assertNotIn("Role", fake.paths)
 
     def test_admin_credentials_never_appear_in_any_output(self):
@@ -1955,7 +1978,7 @@ class TestDeploySteps(ShellEnv):
     def test_render_edge_writes_a_policy_clean_config(self):
         # An exported env-file name (as the operator does for step 7) is stripped.
         res = self.step(f"render_edge {REPO}", extra={"CRM_BETA_PORT": "9999",
-                                                      "CRM_ADMIN_PASSWORD": "x"})
+                                                      "CRM_TOOL_SECRET_FILE": "x"})
         self.assertEqual(res.returncode, 0, res.stderr)
         cfg = os.path.join(self.runtime, "edge", "haproxy.cfg")
         self.assertEqual(stat.S_IMODE(os.stat(cfg).st_mode), 0o644)
@@ -2015,13 +2038,13 @@ class TestDeploySteps(ShellEnv):
                '[ -z "${WRITE_KEY:-}" ] || printf "CRM_IMPORT_API_KEY=k\\n" > "$CRM_PROVISION_KEY_FILE"; '
                'return "${FAKE_PROV_RC:-0}";; '
                '*" -c "*) echo "safe-key=$CRM_BETA_SAFE_KEY_FILE" >> "$FAKE_DOCKER_LOG"; '
-               '[ "${CRM_ADMIN_USERNAME:-}" = "${WANT_ADMIN_USER:-a}" ] '
-               '&& [ "${CRM_ADMIN_PASSWORD:-}" = "${WANT_ADMIN_PASS:-p}" ] '
+               '[ "${CRM_TOOL_USERNAME:-}" = "${WANT_TOOL_USER:-er-tooling}" ] '
+               '&& [ "${CRM_TOOL_SECRET_FILE:-}" = "${WANT_TOOL_FILE:-$CRM_TOOL_SECRET_FILE}" ] '
                '&& echo "admin=passed" >> "$FAKE_DOCKER_LOG"; '
                'return "${FAKE_SAFE_RC:-0}";; esac; }')
 
     def creds(self, **over):
-        env = {"CRM_ADMIN_USERNAME": "a", "CRM_ADMIN_PASSWORD": "p",
+        env = {**tooling_env(),
                "CRM_PROVISION_KEY_FILE": os.path.join(self.tmp, "new-key.env")}
         env.update(over)
         return {k: v for k, v in env.items() if v is not None}
@@ -2032,7 +2055,7 @@ class TestDeploySteps(ShellEnv):
 
     def test_provision_and_accept_never_skips(self):
         # CRM-007R (was: skipped without credentials): a missing input refuses.
-        for missing in ("CRM_ADMIN_USERNAME", "CRM_ADMIN_PASSWORD", "CRM_PROVISION_KEY_FILE"):
+        for missing in ("CRM_TOOL_USERNAME", "CRM_TOOL_SECRET_FILE", "CRM_PROVISION_KEY_FILE"):
             with self.subTest(missing=missing):
                 res = self.accept(self.creds(**{missing: None}))
                 self.assertEqual(res.returncode, 1, res.stdout)
@@ -2064,13 +2087,13 @@ class TestDeploySteps(ShellEnv):
 
     def test_admin_credentials_reach_the_suite_by_environment_only(self):
         # CRM-009-G: the suite's role check needs the admin; never via argv or output.
-        user, pw = "deploy-admin-x1", "NOT-A-REAL-DEPLOY-PASSWORD-k4"
-        res = self.accept(dict(self.creds(CRM_ADMIN_USERNAME=user, CRM_ADMIN_PASSWORD=pw),
-                               WRITE_KEY="1", WANT_ADMIN_USER=user, WANT_ADMIN_PASS=pw))
+        env = tooling_env("er-tooling", "NOT-A-REAL-DEPLOY-SECRET-k4")
+        res = self.accept(dict(self.creds(**env), WRITE_KEY="1", WANT_TOOL_USER="er-tooling",
+                               WANT_TOOL_FILE=env["CRM_TOOL_SECRET_FILE"]))
         self.assertEqual(res.returncode, 0, res.stderr)
         calls = self.docker_calls()
         self.assertIn("admin=passed", calls)
-        for secret in (user, pw):
+        for secret in ("NOT-A-REAL-DEPLOY-SECRET-k4",):
             self.assertNotIn(secret, res.stdout + res.stderr)
             self.assertFalse([c for c in calls if secret in c], calls)
 
@@ -2133,7 +2156,7 @@ class TestDeploySteps(ShellEnv):
     def test_main_stops_at_the_first_failing_step(self):
         stubs = "; ".join(f'{f}() {{ echo "{f}" >> "$FAKE_DOCKER_LOG"; }}' for f in (
             "verify_bundle", "check_runtime_empty", "make_runtime", "start_stack",
-            "configure_site", "apply_release_settings", "provision_and_accept")) + (
+            "configure_site", "apply_release_settings", "clear_second_factor_deferral", "provision_and_accept")) + (
             '; unpack_release() { echo unpack_release >> "$FAKE_DOCKER_LOG"; echo ' + REPO + '; }'
             '; write_report() { echo write_report >> "$FAKE_DOCKER_LOG"; echo r; }'
             '; render_edge() { echo render_edge >> "$FAKE_DOCKER_LOG"; return ${RENDER_RC:-0}; }'
@@ -2144,8 +2167,8 @@ class TestDeploySteps(ShellEnv):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(self.docker_calls(), [
             "verify_bundle", "check_runtime_empty", "unpack_release", "make_runtime", "render_edge",
-            "start_stack", "configure_site", "apply_release_settings", "provision_and_accept",
-            "write_report"])
+            "start_stack", "configure_site", "apply_release_settings", "clear_second_factor_deferral",
+            "provision_and_accept", "write_report"])
         os.unlink(self.log)
         res = self.step(f"main beta x.tar.gz --sha256 {sha}", stubs=stubs,
                         extra={**DEPLOY_INPUTS(self.tmp), "RENDER_RC": "1"})

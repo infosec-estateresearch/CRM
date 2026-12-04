@@ -75,7 +75,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
 2. **Get and verify the bundle** ([RELEASE.md](RELEASE.md)). Note its sha256 from the build host.
 3. **Deploy.** Credentials are exported only in this subshell. `deploy_release.sh` strips every env-file name before it runs `up.sh` and `deploy_custom.sh`, which refuse to run with one set.
    ```sh
-   ( export CRM_ADMIN_USERNAME=... CRM_ADMIN_PASSWORD=...          # the EspoCRM admin; never stored
+   ( export CRM_TOOL_USERNAME=... CRM_TOOL_SECRET_FILE=...          # the administrator tooling account er-tooling and its private secret file (docs/ACCESS.md §9)
      export CRM_PROVISION_KEY_FILE=/root/crm-beta-import-key.env   # must not exist yet
      scripts/deploy_release.sh beta crm-release-<short>.tar.gz --sha256 <hex> )
    ```
@@ -92,7 +92,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
    - runs the beta-safe acceptance suite;
    - writes the sanitised `deploy-report-<stamp>.json` (`0600`).
 
-   **Provisioning and acceptance are mandatory (CRM-007R).** The deploy refuses to start, before step 1, unless `CRM_ADMIN_USERNAME`, `CRM_ADMIN_PASSWORD` and `CRM_PROVISION_KEY_FILE` (a file that does not exist yet) are set; with `--upgrade`, or whenever it is set, `CRM_BETA_SAFE_KEY_FILE` must name an existing key file. There is no skip: the report is written only when provisioning is `done` and acceptance `passed`. The base URL is not an input: the deploy uses `http://127.0.0.1:<CRM_BETA_APP_PORT>` read from the checked env file (`check_access.py beta --base-url`) and ignores any `CRM_BASE_URL` in the environment.
+   **Provisioning and acceptance are mandatory (CRM-007R).** The deploy refuses to start, before step 1, unless `CRM_TOOL_USERNAME`, `CRM_TOOL_SECRET_FILE` and `CRM_PROVISION_KEY_FILE` (a file that does not exist yet) are set; with `--upgrade`, or whenever it is set, `CRM_BETA_SAFE_KEY_FILE` must name an existing key file. There is no skip: the report is written only when provisioning is `done` and acceptance `passed`. The base URL is not an input: the deploy uses `http://127.0.0.1:<CRM_BETA_APP_PORT>` read from the checked env file (`check_access.py beta --base-url`) and ignores any `CRM_BASE_URL` in the environment.
 4. **Upgrade.** Add `--upgrade`. The `ER Import` user already exists, so no new key file is written. Point the suite at the existing key with `CRM_BETA_SAFE_KEY_FILE=/root/crm-beta-import-key.env`.
 5. **Named users** come from `crm-load users` and `scripts/provision_users.py beta` (CRM-003, [ACCESS.md](ACCESS.md)).
 
@@ -105,7 +105,7 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
   - it holds exactly one `CRM_IMPORT_API_KEY=` or `CRM_LOAD_API_KEY=` line;
   - the key never comes from the command line.
 - The role check alone reads as the EspoCRM admin (CRM-009-G). `Role` is an administration entity: no ACL role can grant an API-key user read on it (the key gets 401/403).
-  - The credentials come from `CRM_ADMIN_USERNAME` and `CRM_ADMIN_PASSWORD` in the environment; `deploy_release.sh` requires them and passes them to the suite through the environment.
+  - The credentials come from `CRM_TOOL_USERNAME` and `CRM_TOOL_SECRET_FILE` in the environment; `deploy_release.sh` requires them and passes them to the suite through the environment.
   - If either is missing, the role check **fails**; it never skips.
   - The admin reader sends GET only, and only to `Role`. The credentials are never printed, logged, put in argv or kept after the role check.
   - Every other check uses the API key.
@@ -116,13 +116,12 @@ TLS ends at the PO's HAProxy. EspoCRM must still generate `https://` links, so `
   - `siteUrl` is `https://…`;
   - no Account name contains the synthetic marker `SENTINEL-7f3a`, reported as a count only.
 
-Run it by hand. Export the admin credentials first: a `read -s` prompt keeps the password out of argv and shell history.
+Run it by hand. Name the administrator tooling account and its private secret file first (no password is typed or exported).
 ```sh
-export CRM_ADMIN_USERNAME=admin
-read -rs -p 'admin password: ' CRM_ADMIN_PASSWORD; echo; export CRM_ADMIN_PASSWORD
+export CRM_TOOL_USERNAME=er-tooling CRM_TOOL_SECRET_FILE=/root/crm-access/er-tooling.secret   # docs/ACCESS.md §9
 CRM_BASE_URL=http://127.0.0.1:<CRM_BETA_APP_PORT> CRM_BETA_SAFE_KEY_FILE=/root/crm-beta-import-key.env \
   python3 -B -m unittest discover -s tests/acceptance -p test_beta_safe.py -v
-unset CRM_ADMIN_PASSWORD
+unset CRM_TOOL_USERNAME CRM_TOOL_SECRET_FILE
 ```
 `deploy_release.sh` treats a skipped suite as a failure.
 
@@ -193,14 +192,14 @@ How the scheme policy file is chosen (fail closed). `deploy/beta/compose.json` m
 
 Risks accepted by the PO for UAT:
 - **Plain HTTP on the LAN.** Logins, session cookies and record data cross the LAN unencrypted and can be read by anyone who can capture traffic on the allowed networks.
-- **A common temporary password.** `provision_users.py beta --common-password-file` gives every new active staff account the same password ([ACCESS.md](ACCESS.md)). Anyone who knows it can sign in as any of those users until they change it. It is kept apart from the admin and integration credentials, is never in argv, logs, the password CSV or reports, and service identities, legacy shared identities and inactive users never get it.
+- **Temporary passwords.** Every new account gets its own generated temporary password and is restricted until it has enrolled an authenticator and chosen its own password ([ACCESS.md](ACCESS.md) section 4). There is no common password: the CRM-009 option was removed by CRM-ACC-001C. A temporary password crosses the LAN in the clear on first sign-in while UAT runs over plain HTTP, so use the account promptly and hand it over individually.
 - **Service identities are sticky.** Every `provision_users.py --service-identity <sfId>` is recorded in `/srv/CRM/runtime/beta/service_identities.json` (outside Git: sfIds are never in the repository; root, `0600`, a regular file, never followed through a symlink), and every later run keeps those users inactive with no usable password and refuses `--reset` for them, whatever the flags say ([ACCESS.md](ACCESS.md)). There is no flag to remove one: removing one is a manual edit of that file by root. The file is created only after a deploy (only in a runtime holding the `db` directory `deploy_release.sh` makes), so it never makes a fresh runtime unclean; once it exists, a later `deploy_release.sh` needs `--upgrade`, like every other runtime entry. The file is written only after a run has succeeded, so a failed `--input` or `--reset` run stores nothing. **It is not in backups:** root must keep a copy and put it back (root, `0600`) on a rebuilt runtime before any `provision_users.py` run (see Backup and restore).
 - **UAT records.** Records created during UAT have an empty `sfId`. `python3 scripts/uat_records.py beta [--list-ids NEW_FILE]` (read-only, admin credentials from the environment, pinned base URL) prints their counts per entity (Account, Contact, Opportunity, Task, Call, Meeting, Email) and optionally writes their ids to a new `0600` file. Firms and contacts are never deleted (CRM-IDINT-001): retire or supersede the UAT ones ([IDENTITY-INTEGRITY.md](IDENTITY-INTEGRITY.md)). Removing test records before identity genesis is decided in CRM-CUT-001, not here.
 
 ### Returning to production mode
 
 1. **HTTPS.** Set `CRM_BETA_MODE=production` (or empty), set `CRM_BETA_HOSTNAME` to the TLS name the PO's HAProxy serves, `CRM_SITE_URL=https://<CRM_BETA_HOSTNAME>`, and `CRM_BETA_UPSTREAM_SOURCES` to the HAProxy /32s. Redeploy with `deploy_release.sh beta <bundle> --sha256 <hex> --upgrade` (or `scripts/up.sh beta`), which re-checks the settings, re-renders the edge and recreates crm-app with `crm-proxy.conf` (`SetEnv HTTPS on`).
-2. **Unique passwords.** Retire the common password: delete its file, and give every staff user a unique password with `provision_users.py beta --reset <sfId> --password-file <new file>`, handed over individually (ACCESS.md section 4). Check with `--report-never-logged-in`.
+2. **Unique passwords and the second factor.** Every account already has its own password and its own authenticator (ACCESS.md section 4); there is no common password to retire. Reset any account whose first sign-in is still pending with `provision_users.py beta --reset <sfId> --password-file <new file>`, handed over individually. Check with `--report-never-logged-in`.
 3. **Activation controls.** Review which users are active and deactivate UAT-only accounts through the input file. Keep service identities and legacy shared identities inactive. Retire the UAT records `uat_records.py` reports (firms and contacts cannot be deleted, CRM-IDINT-001); their removal before the production migration is decided in CRM-CUT-001.
 
 ## Data handling

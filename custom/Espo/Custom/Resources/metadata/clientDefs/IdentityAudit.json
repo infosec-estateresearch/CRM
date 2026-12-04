@@ -1,4 +1,7 @@
 {
     "controller": "controllers/record",
-    "iconClass": "fas fa-history"
+    "iconClass": "fas fa-history",
+    "editDisabled": true,
+    "removeDisabled": true,
+    "massRemoveDisabled": true
 }

@@ -8,7 +8,7 @@ lists them, as a count and the contact identifiers. It changes nothing: it sends
 GET requests only, does not repair a contact and invents no primary firm.
 
     export CRM_BASE_URL=http://<host>:<port>
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...      # never stored or printed
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...      # never stored or printed
     python3 scripts/identity_report.py [--base-url URL]
 
 Output (stdout): {"count": N, "contactIds": ["...", ...]} with identifiers in sorted order.

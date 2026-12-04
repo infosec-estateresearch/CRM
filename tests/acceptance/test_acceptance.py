@@ -4,7 +4,7 @@ Run against a freshly deployed and seeded crm-dev stack, from the repository roo
 
     export CRM_EXPECTED_BIND_IP=<CRM_BIND_IP from the runtime env file>   # AC9 (CRM-D019)
     export CRM_BASE_URL=http://$CRM_EXPECTED_BIND_IP:8180
-    export CRM_ADMIN_USERNAME=...  CRM_ADMIN_PASSWORD=...   # never stored
+    export CRM_TOOL_USERNAME=...  CRM_TOOL_SECRET_FILE=...   # never stored
     export CRM_SEED=1                 # the --seed used by seed_synthetic.py (default 1)
     export CRM_EXPORT_DIR=...         # output of scripts/export.sh dev (AC8)
     python3 -m unittest discover -s tests/acceptance -v

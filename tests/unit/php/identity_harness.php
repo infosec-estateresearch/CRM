@@ -50,7 +50,7 @@ namespace {
             $r = 'BadRequest';
         }
 
-        echo $name . '=' . $r . '|' . implode(',', $p->audits()) . "\n";
+        echo $name . '=' . $r . '|' . implode(',', $p->audits()) . (($b = $p->businessAudits()) ? '|' . implode(',', $b) : '') . "\n";
     }
 
     function line(string $name, mixed $value): void
@@ -413,7 +413,18 @@ namespace {
     foreach (['Account', 'Contact'] as $type) {
         run("remove.{$type}_record_hook_on_its_own", function ($p) use ($type) { $p->seed($type, 'x1'); $p->recordDelete($type, 'x1', true); }, true);
     }
+    // CRM-AUDIT: an enquiry is deleted with its business audit record (the identity audit has nothing to say).
     run('remove.Opportunity_is_not_an_identity_record', function ($p) { $p->remove($p->seed('Opportunity', 'o1')); });
+    run('remove.Opportunity_audit_unwritable', function ($p) { $e = $p->seed('Opportunity', 'o1'); $p->failAudit = true; try { $p->remove($e); } finally { line('remove_Opportunity_rows_left_unwritable', $p->count('Opportunity')); } });
+    run('remove.Opportunity_audit_lies_on_read_back', function ($p) { $e = $p->seed('Opportunity', 'o1'); $p->lieOnReadBack = true; try { $p->remove($e); } finally { line('remove_Opportunity_rows_left_lying', $p->count('Opportunity')); } });
+    run('remove.Opportunity_admin', function ($p) { $p->remove($p->seed('Opportunity', 'o1')); }, true);
+    run('businessaudit.create_without_option', fn($p) => $p->save(newOf('BusinessAudit')));
+    run('businessaudit.create_with_option', fn($p) => $p->save(newOf('BusinessAudit', ['kind' => 'exportCompleted', 'entityType' => 'Account', 'recordId' => '', 'rowCount' => 1, 'actorId' => 'u1']), ['businessAuditWrite' => true]));
+    run('businessaudit.create_with_wrong_option_value', fn($p) => $p->save(newOf('BusinessAudit'), ['businessAuditWrite' => 'yes']));
+    run('businessaudit.edit', function ($p) { $a = new FakeEntity('BusinessAudit', false); $a->set(['id' => 'b1']); $p->save($a, ['businessAuditWrite' => true]); });
+    run('businessaudit.edit_admin', function ($p) { $a = new FakeEntity('BusinessAudit', false); $a->set(['id' => 'b1']); $p->save($a); }, true);
+    run('businessaudit.delete', fn($p) => $p->remove((new FakeEntity('BusinessAudit', false))->set(['id' => 'b1'])));
+    run('businessaudit.delete_admin', fn($p) => $p->remove((new FakeEntity('BusinessAudit', false))->set(['id' => 'b1'])), true);
 
     // ---- the audit records are protected ----
     run('audit.create_without_option', fn($p) => $p->save(newOf('IdentityAudit')));
@@ -475,6 +486,81 @@ namespace {
     run('script.save_with_predecessors_on_edit_contact', function ($p) { $c = $p->seed('Contact', 'c1'); edit($c, ['predecessorsIds' => ['b1']]); $p->save($c); });
     run('script.save_with_branches_on_create', fn($p) => $p->save(newOf('Account', ['name' => 'n', 'branchesIds' => ['b1']])));
     run('script.save_with_empty_branches_on_create', fn($p) => $p->save(newOf('Account', ['name' => 'n', 'branchesIds' => []])));
+
+    // CRM-IDINT-002: no new link to a retired or superseded firm; existing links are history; no head-office loop.
+    $retired = ['identityStatus' => 'retired'];
+    $superseded = ['identityStatus' => 'superseded', 'successorId' => 'a9'];
+    run('inactive.create_with_retired_primary', function ($p) use ($retired) { $p->seed('Account', 'a1', $retired); try { apiCreate($p, 'Contact', ['accountId' => 'a1']); } finally { line('inactive_create_contacts_left', $p->count('Contact')); } });
+    run('inactive.create_with_superseded_link', function ($p) use ($superseded) { $p->seed('Account', 'a1'); $p->seed('Account', 'a2', $superseded); try { apiCreate($p, 'Contact', ['accountsIds' => ['a1', 'a2']]); } finally { line('inactive_create_links_left', $p->linkRows()); } });
+    run('inactive.create_with_active_firms', function ($p) { $p->seed('Account', 'a1'); $p->seed('Account', 'a2'); apiCreate($p, 'Contact', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]); line('inactive_create_ok_links', firmLinks($p, 'c1')); });
+    run('inactive.move_primary_to_retired', function ($p) use ($retired) {
+        $p->seed('Account', 'a1'); $p->seed('Account', 'a2', $retired); $c = $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]);
+        edit($c, ['accountId' => 'a2']);
+        try { $p->save($c); } finally { line('inactive_primary_after_refusal', field($p, 'Contact', 'c1', 'accountId')); }
+    });
+    run('inactive.add_link_to_retired', function ($p) use ($retired) {
+        $p->seed('Account', 'a1'); $p->seed('Account', 'a2', $retired); $c = $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1']]);
+        edit($c, ['accountsIds' => ['a1', 'a2']]);
+        try { $p->save($c); } finally { line('inactive_links_after_refusal', firmLinks($p, 'c1')); }
+    });
+    run('inactive.unchanged_history_is_kept_on_other_edits', function ($p) use ($retired, $superseded) {
+        $p->seed('Account', 'a1', $retired); $p->seed('Account', 'a2', $superseded);
+        $c = $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]);
+        edit($c, ['lastName' => 'renamed']);
+        $p->save($c);
+        line('inactive_history_links', firmLinks($p, 'c1'));
+        line('inactive_history_primary', field($p, 'Contact', 'c1', 'accountId'));
+    });
+    run('inactive.history_survives_a_resave_with_the_same_links', function ($p) use ($retired) {
+        $p->seed('Account', 'a1', $retired); $p->seed('Account', 'a2');
+        $c = $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]);
+        edit($c, ['accountsIds' => ['a2', 'a1']]);
+        $p->save($c);
+        line('inactive_resave_links', firmLinks($p, 'c1'));
+    });
+    run('inactive.unlink_a_retired_secondary', function ($p) use ($retired) {
+        $p->seed('Account', 'a1'); $p->seed('Account', 'a2', $retired); $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]);
+        $p->recordUnlink('Contact', 'c1', 'accounts', 'a2');
+        line('inactive_unlink_left', firmLinks($p, 'c1'));
+    });
+    run('inactive.move_primary_away_from_retired', function ($p) use ($retired) {
+        $p->seed('Account', 'a1', $retired); $p->seed('Account', 'a2'); $c = $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1', 'a2']]);
+        edit($c, ['accountId' => 'a2']);
+        $p->save($c);
+        line('inactive_primary_moved', field($p, 'Contact', 'c1', 'accountId'));
+    });
+    run('inactive.retire_a_firm_that_has_contacts', function ($p) { $a = $p->seed('Account', 'a1'); $p->seed('Contact', 'c1', ['accountId' => 'a1', 'accountsIds' => ['a1']]); edit($a, ['identityStatus' => 'retired']); $p->save($a); line('inactive_retired_links', firmLinks($p, 'c1')); });
+    run('inactive.link_route_contact_side', function ($p) use ($retired) { $p->seed('Account', 'a2', $retired); $p->seed('Contact', 'c1'); try { $p->recordLink('Contact', 'c1', 'accounts', 'a2'); } finally { line('inactive_link_route_left', firmLinks($p, 'c1') ?: 'none'); } });
+    run('inactive.link_route_firm_side', function ($p) use ($superseded) { $p->seed('Account', 'a2', $superseded); $p->seed('Contact', 'c1'); try { $p->recordLink('Account', 'a2', 'contacts', 'c1'); } finally { line('inactive_firm_side_left', firmLinks($p, 'c1') ?: 'none'); } });
+    run('inactive.link_route_primary_from_firm', function ($p) use ($retired) { $p->seed('Account', 'a1', $retired); $p->seed('Contact', 'c1'); try { $p->recordLink('Account', 'a1', 'contactsPrimary', 'c1'); } finally { line('inactive_primary_route_left', field($p, 'Contact', 'c1', 'accountId') ?: 'none'); } });
+    run('inactive.link_route_active_firm', function ($p) { $p->seed('Account', 'a2'); $p->seed('Contact', 'c1'); $p->recordLink('Contact', 'c1', 'accounts', 'a2'); line('inactive_active_link', firmLinks($p, 'c1')); });
+    run('inactive.link_route_existing_link_to_a_retired_firm', function ($p) use ($retired) { $p->seed('Account', 'a2', $retired); $p->seed('Contact', 'c1', ['accountsIds' => ['a2']]); $p->recordLink('Contact', 'c1', 'accounts', 'a2'); line('inactive_existing_relink', firmLinks($p, 'c1')); });
+    run('inactive.orm_relate_is_caught_by_the_after_hook', function ($p) use ($retired) {
+        $p->crmHooks = false; $p->seed('Account', 'a2', $retired); $c = $p->seed('Contact', 'c1');
+        try { $p->relate($c, 'accounts', $p->load('Account', 'a2')); } finally { line('inactive_orm_left', firmLinks($p, 'c1') ?: 'none'); }
+    });
+    run('inactive.enquiries_are_not_touched', function ($p) use ($retired) { $p->seed('Account', 'a1', $retired); apiCreate($p, 'Opportunity', ['accountId' => 'a1']); });
+    run('inactive.administrator_has_no_exemption', function ($p) use ($retired) { $p->seed('Account', 'a1', $retired); apiCreate($p, 'Contact', ['accountId' => 'a1']); }, true);
+    run('inactive.status_helper', function ($p) { line('inactive_status_helper', [P::isInactiveStatus('retired'), P::isInactiveStatus('superseded'), P::isInactiveStatus('active'), P::isInactiveStatus(null), P::isInactiveStatus('')]); });
+    run('inactive.added_ids_helper', function ($p) { line('inactive_added_ids', P::addedIds(['a', 'b'], ['b', 'c', 'c', '', 'd'])); });
+
+    run('parent.self', function ($p) { $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a1']); try { $p->save($a); } finally { line('parent_self_after', field($p, 'Account', 'a1', 'parentId') ?: 'none'); } });
+    run('parent.direct_loop', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a2']); try { $p->save($a); } finally { line('parent_loop_after', field($p, 'Account', 'a1', 'parentId') ?: 'none'); } });
+    run('parent.long_loop', function ($p) { $p->seed('Account', 'a3', ['parentId' => 'a2']); $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a3']); $p->save($a); });
+    run('parent.valid_chain', function ($p) { $p->seed('Account', 'a3'); $p->seed('Account', 'a2', ['parentId' => 'a3']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a2']); $p->save($a); line('parent_chain_ok', field($p, 'Account', 'a1', 'parentId')); });
+    run('parent.change_to_a_sibling_head_office', function ($p) { $p->seed('Account', 'h1'); $p->seed('Account', 'h2'); $a = $p->seed('Account', 'a1', ['parentId' => 'h1']); edit($a, ['parentId' => 'h2']); $p->save($a); });
+    run('parent.clear_is_always_allowed', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1', ['parentId' => 'a2']); edit($a, ['parentId' => null]); $p->save($a); line('parent_cleared', field($p, 'Account', 'a1', 'parentId') ?: 'none'); });
+    run('parent.unrelated_edit_of_a_firm_already_in_a_loop', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1', ['parentId' => 'a2']); edit($a, ['name' => 'renamed']); $p->save($a); });
+    run('parent.attach_below_an_existing_loop', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a3']); $p->seed('Account', 'a3', ['parentId' => 'a2']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a2']); $p->save($a); });
+    run('parent.create_below_an_existing_firm', function ($p) { $p->seed('Account', 'p1'); apiCreate($p, 'Account', ['parentId' => 'p1']); });
+    run('parent.administrator_has_no_exemption', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a2']); $p->save($a); }, true);
+    run('parent.link_route_branch_self', function ($p) { $p->seed('Account', 'a1'); $p->recordLink('Account', 'a1', 'branches', 'a1'); });
+    run('parent.link_route_branch_loop', function ($p) { $p->seed('Account', 'a1', ['parentId' => 'a2']); $p->seed('Account', 'a2'); try { $p->recordLink('Account', 'a1', 'branches', 'a2'); } finally { line('parent_branch_loop_after', field($p, 'Account', 'a2', 'parentId') ?: 'none'); } });
+    run('parent.link_route_parent_loop', function ($p) { $p->seed('Account', 'a1'); $p->seed('Account', 'a2', ['parentId' => 'a1']); try { $p->recordLink('Account', 'a1', 'parent', 'a2'); } finally { line('parent_parent_loop_after', field($p, 'Account', 'a1', 'parentId') ?: 'none'); } });
+    run('parent.link_route_branch_ok', function ($p) { $p->seed('Account', 'a1'); $p->seed('Account', 'b1'); $p->recordLink('Account', 'a1', 'branches', 'b1'); line('parent_branch_ok', field($p, 'Account', 'b1', 'parentId')); });
+    run('parent.link_route_unlink_is_allowed', function ($p) { $p->seed('Account', 'a1'); $p->seed('Account', 'b1', ['parentId' => 'a1']); $p->recordUnlink('Account', 'a1', 'branches', 'b1'); });
+    run('parent.loop_refusal_leaves_no_audit', function ($p) { $p->seed('Account', 'a2', ['parentId' => 'a1']); $a = $p->seed('Account', 'a1'); edit($a, ['parentId' => 'a2']); try { $p->save($a); } finally { line('parent_loop_audit_count', count($p->audits())); } });
+    run('parent.policy_helper', function ($p) { $next = ['b' => 'c', 'c' => null, 'x' => 'y', 'y' => 'x']; $nx = fn($id) => $next[$id] ?? null; line('parent_policy', [P::parentLoop('a', 'a', $nx), P::parentLoop('c', 'b', $nx), P::parentLoop('a', 'b', $nx), P::parentLoop('a', 'x', $nx), P::parentLoop('a', null, $nx)]); });
 
     // S5: enquiry merge is disabled like firm and contact merge.
     foreach (['Account', 'Contact', 'Opportunity'] as $type) {

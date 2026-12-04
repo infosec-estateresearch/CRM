@@ -258,20 +258,20 @@ def rule_labels(b):
 # --- dashboard template -------------------------------------------------------------
 
 def rule_dashboard_template(b):
-    """An "ER Staff" template with a "My open tasks" Tasks dashlet and a Calendar dashlet,
+    """An "ER User" template with a "My open tasks" Tasks dashlet and a Calendar dashlet,
     deployed (only on request) to a team that exists."""
-    found = [t for t in b.get("dashboards") or [] if t.get("name") == "ER Staff"]
+    found = [t for t in b.get("dashboards") or [] if t.get("name") == "ER User"]
     if len(found) != 1:
-        return ["exactly one dashboard template must be named 'ER Staff'"]
+        return ["exactly one dashboard template must be named 'ER User'"]
     t = found[0]
     out = []
     dashlets = [d for tab in t.get("layout") or [] for d in tab.get("layout") or []]
     options = t.get("dashletsOptions") or {}
     tasks = [d for d in dashlets if d.get("name") == "Tasks"]
     if len(tasks) != 1 or (options.get(tasks[0].get("id")) or {}).get("title") != "My open tasks":
-        out.append("ER Staff needs one Tasks dashlet titled 'My open tasks'")
+        out.append("ER User needs one Tasks dashlet titled 'My open tasks'")
     if [d.get("name") for d in dashlets].count("Calendar") != 1:
-        out.append("ER Staff needs one Calendar dashlet")
+        out.append("ER User needs one Calendar dashlet")
     ids = [d.get("id") for d in dashlets]
     if len(set(ids)) != len(ids) or not set(options) <= set(ids):
         out.append("dashlet ids must be unique and dashletsOptions keyed by them")

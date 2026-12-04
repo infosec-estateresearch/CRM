@@ -1,8 +1,9 @@
 [
-    {"name": "name", "link": true, "width": 22},
-    {"name": "billingAddress", "notSortable": true, "width": 26},
-    {"name": "parent", "width": 18},
-    {"name": "type", "width": 10},
-    {"name": "industry", "width": 12},
-    {"name": "learningPlatformAccess", "width": 12}
+    {"name": "name", "link": true, "width": 20},
+    {"name": "billingAddress", "notSortable": true, "width": 22},
+    {"name": "parent", "width": 16},
+    {"name": "firmGroup", "link": true, "width": 14},
+    {"name": "type", "width": 8},
+    {"name": "industry", "width": 10},
+    {"name": "learningPlatformAccess", "width": 10}
 ]

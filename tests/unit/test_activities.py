@@ -99,7 +99,7 @@ BROKEN = {
                               "Tasks"), {"dashboard_template"}),
     "no_calendar_dashlet": (_call(lambda b: b["dashboards"][0]["layout"][0]["layout"].pop(1)),
                             {"dashboard_template"}),
-    "dashboard_unknown_team": (_set(["dashboards", 0, "deployToTeams"], ["ER Staff"]),
+    "dashboard_unknown_team": (_set(["dashboards", 0, "deployToTeams"], ["ER User"]),
                                {"dashboard_template"}),
     "hook_wrong_interface": (_hook("ProtectArchivedEmail implements BeforeSave",
                                    "ProtectArchivedEmail implements AfterSave"),
@@ -209,8 +209,7 @@ class TestRepository(unittest.TestCase):
     def test_email_edit_levels(self):
         roles = {r["name"]: r for r in access_policy.load_access()["roles"]}
         self.assertEqual({n: roles[n]["data"]["Email"]["edit"] for n in roles},
-                         {"ER Staff": "no", "ER Intake": "no", "ER Manager": "all",
-                          "ER Import": "all"})
+                         {"ER User": "no", "ER Import": "all", "ER Reader": "no"})
 
     def test_protected_attributes_cover_the_work_order(self):
         # body, addresses and dates (WO item 2); parent re-linking stays allowed

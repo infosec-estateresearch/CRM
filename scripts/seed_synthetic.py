@@ -9,7 +9,7 @@ Usage:
     python3 scripts/seed_synthetic.py --base-url http://127.0.0.1:8180
     python3 scripts/seed_synthetic.py --dry-run          # counts only, no HTTP
 
-Credentials come from CRM_ADMIN_USERNAME / CRM_ADMIN_PASSWORD.
+Credentials come from CRM_TOOL_USERNAME / CRM_TOOL_SECRET_FILE.
 """
 
 import argparse

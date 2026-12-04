@@ -37,6 +37,8 @@ import identity_matrix as matrix  # noqa: E402
 import identity_report  # noqa: E402
 import release_settings  # noqa: E402
 import test_beta as tb  # noqa: E402
+import tooling_env as tooling_secret  # noqa: E402
+from tooling_env import tooling_env  # noqa: E402
 
 import importlib.util  # noqa: E402
 
@@ -97,7 +99,7 @@ class TestMatrix(unittest.TestCase):
                       "unlink_other_side", "bulk_link", "mass_update", "delete", "mass_delete", "merge",
                       "csv_import", "supplied_id", "retire", "supersede", "cleanup_job"):
             self.assertIn(route, matrix.ROUTES)
-        self.assertEqual(matrix.KINDS, ["admin", "staff", "intake", "manager", "import"])
+        self.assertEqual(matrix.KINDS, ["admin", "user", "import"])
 
     def test_kinds_are_the_roles_of_the_access_config(self):
         by_name = roles()
@@ -147,14 +149,16 @@ class TestRoles(unittest.TestCase):
             for scope in ("Account", "Contact"):
                 self.assertEqual(role["data"][scope]["delete"], "no", f"{name} {scope}")
 
-    def test_the_manager_still_deletes_enquiries_and_activities(self):
-        data = roles()["ER Manager"]["data"]
-        self.assertEqual(data["Opportunity"]["delete"], "all")
+    def test_the_user_deletes_activities_and_audited_enquiries_but_never_firms_or_contacts(self):
+        data = roles()["ER User"]["data"]
+        self.assertEqual(data["Opportunity"]["delete"], "all")  # CRM-AUDIT: every deletion stores its audit record first
+        self.assertEqual(data["Account"]["delete"], "no")
+        self.assertEqual(data["Contact"]["delete"], "no")
         for scope in ("Call", "Meeting", "Task"):
             self.assertEqual(data[scope]["delete"], "all")
 
-    def test_no_other_role_level_of_the_manager_changed(self):
-        data = roles()["ER Manager"]["data"]
+    def test_no_other_role_level_of_the_user_changed(self):
+        data = roles()["ER User"]["data"]
         self.assertEqual({k: data["Contact"][k] for k in ("create", "read", "edit", "stream")},
                          {"create": "yes", "read": "all", "edit": "all", "stream": "all"})
 
@@ -190,7 +194,7 @@ class TestMetadata(unittest.TestCase):
                      "previousValue", "newValue"):
             self.assertIn(name, fields)
         self.assertEqual(set(fields["relationship"]["options"]),
-                         {"parentFirm", "primaryFirm", "contactFirmLink", "enquiryFirm", "successor", "status"})
+                         {"parentFirm", "primaryFirm", "contactFirmLink", "enquiryFirm", "successor", "status", "firmGroup"})
         policy = read(CUSTOM, "Classes", "Identity", "IdentityPolicy.php")
         for rel in fields["relationship"]["options"]:
             self.assertRegex(policy, rf"= '{rel}';")
@@ -271,7 +275,7 @@ class TestMetadata(unittest.TestCase):
         links = {e: set(load(RES, "metadata", "recordDefs", f"{e}.json")["relationships"])
                  for e in ("Account", "Contact")}
         self.assertEqual(links["Account"], {"branches", "parent", "contacts", "contactsPrimary", "opportunities",
-                                            "successor", "predecessors"})
+                                            "successor", "predecessors", "firmGroup"})
         self.assertEqual(links["Contact"], {"accounts", "account", "successor", "predecessors"})
         audit = load(RES, "metadata", "recordDefs", "IdentityAudit.json")
         self.assertEqual(audit["massActions"], {"delete": {"disabled": True}, "update": {"disabled": True}})
@@ -283,8 +287,11 @@ class TestMetadata(unittest.TestCase):
 
     def test_the_old_merge_controllers_are_gone(self):
         # Merge is refused by recordDefs actions.merge.disabled (Core/Action/ActionFactory), not by a controller.
-        for name in ("Account.php", "Contact.php"):
-            self.assertFalse(os.path.exists(os.path.join(CUSTOM, "Controllers", name)), name)
+        self.assertFalse(os.path.exists(os.path.join(CUSTOM, "Controllers", "Contact.php")))
+        # CRM-FG-001: Account has a controller again, only for the guarded group move; it has no merge action.
+        account = read(CUSTOM, "Controllers", "Account.php")
+        self.assertIn("postActionMoveToGroup", account)
+        self.assertNotRegex(account, r"(?i)merge")
 
     def test_no_identity_php_has_an_administrator_or_service_account_exemption(self):
         files = [os.path.join(r, f) for r, _, fs in os.walk(CUSTOM) for f in fs
@@ -357,7 +364,14 @@ class TestIdentityPhp(unittest.TestCase):
             self.assertEqual(self.outcome(name), "Forbidden", name)
         self.assertEqual(self.result["remove_Account_rows_left"], "1")
         self.assertEqual(self.result["remove_Contact_rows_left"], "1")
+        # CRM-AUDIT supersedes CRM-ACC-001A item 2: an enquiry is not an identity record; it is deleted with its
+        # business audit record, and refused when that record cannot be stored (also for an administrator).
         self.assertEqual(self.outcome("remove.Opportunity_is_not_an_identity_record"), "ok")
+        self.assertEqual(self.outcome("remove.Opportunity_admin"), "ok")
+        for name in ("remove.Opportunity_audit_unwritable", "remove.Opportunity_audit_lies_on_read_back"):
+            self.assertEqual(self.outcome(name), "Forbidden", name)
+        self.assertEqual(self.result["remove_Opportunity_rows_left_unwritable"], "1")
+        self.assertEqual(self.result["remove_Opportunity_rows_left_lying"], "1")
 
     def test_creation_works_for_every_account_and_a_supplied_identifier_is_never_used(self):
         # P4: the platform has assigned the identifier before the before-save hook runs; creating must work.
@@ -692,6 +706,10 @@ class TestReleaseSettings(unittest.TestCase):
         self.assertEqual(found["cleanupAudit"], ("bool", False))
         self.assertEqual(found["cleanupActionHistoryPeriod"], ("string", "6 months"))
         self.assertEqual(found["cleanupAuthLogPeriod"], ("string", "13 months"))
+        self.assertEqual(found["adminExtensionUpload"], ("bool", False))
+        self.assertEqual(found["authAnotherUserDisabled"], ("bool", True))
+        self.assertEqual(found["adminPanelIframeDisabled"], ("bool", True))
+        self.assertEqual(found["exportDisabled"], ("bool", False))  # CRM-AUDIT: export is audited and on
 
     def test_a_relaxed_or_malformed_file_is_refused(self):
         good = load(REPO, "config", "release-settings.json")
@@ -707,6 +725,10 @@ class TestReleaseSettings(unittest.TestCase):
             "history 12 months": mutate(lambda d: d["settings"][2].update(value="12 months")),
             "sign-in 6 months": mutate(lambda d: d["settings"][3].update(value="6 months")),
             "setting missing": mutate(lambda d: d["settings"].pop(0)),
+            "extension upload on": mutate(lambda d: d["settings"][4].update(value=True)),
+            "impersonation on": mutate(lambda d: d["settings"][5].update(value=False)),
+            "vendor frame on": mutate(lambda d: d["settings"][6].update(value=False)),
+            "vendor frame missing": mutate(lambda d: d["settings"].pop(6)),
             "setting twice": mutate(lambda d: d["settings"].append(dict(d["settings"][0]))),
             "wrong type": mutate(lambda d: d["settings"][0].update(type="string")),
             "extra key": mutate(lambda d: d["settings"][0].update(secret="x")),
@@ -732,31 +754,42 @@ class TestReleaseSettings(unittest.TestCase):
 
     def test_the_file_carries_no_secret_or_address(self):
         text = read(REPO, "config", "release-settings.json")
-        self.assertNotRegex(text, r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b|password|token|secret", "release-settings.json")
+        self.assertNotRegex(text, r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", "release-settings.json")
+        # CRM-ACC-001C: setting names such as passwordStrengthLength are names; no value is a secret.
+        for setting in json.loads(text)["settings"]:
+            self.assertNotRegex(json.dumps(setting["value"]), r"(?i)password|token|secret", setting["name"])
 
 
 FAKE_SETTINGS_DOCKER = r"""#!/usr/bin/env bash
 cat > /dev/null  # `docker compose exec -T` forwards, and so consumes, its standard input
 echo "$*" >> "$FAKE_DOCKER_LOG"
 name=""
-if [[ "$*" =~ array_key_exists\(\'([A-Za-z0-9]+)\' ]]; then name=${BASH_REMATCH[1]}
-elif [[ "$*" =~ \[\'([A-Za-z0-9]+)\'\] ]]; then name=${BASH_REMATCH[1]}; fi
+if [[ "$*" =~ array_key_exists\(\'([A-Za-z0-9]+)\' ]]; then name=${BASH_REMATCH[1]}; fi
 case "$*" in
     *"config:set ${FAKE_SET_FAILS:-%none%} "*) exit 1 ;;
     *array_key_exists*)
         if [ "$name" = "${FAKE_UNKNOWN:-%none%}" ]; then printf false; else printf true; fi ;;
-    *"data/config.php"*)
-        case "$name" in
-            cleanupDeletedRecords|cleanupAudit) val=false ;;
-            cleanupActionHistoryPeriod) val="'6 months'" ;;
-            cleanupAuthLogPeriod) val="'13 months'" ;;
-            *) val=NULL ;;
-        esac
-        if [ "$name" = "${FAKE_WRONG:-%none%}" ]; then val=${FAKE_WRONG_VALUE-NULL}; fi
-        printf '%s' "$val" ;;
+    *config-internal*)
+        # The read-back: the snippet itself runs, in a stand-in for the application's directory that holds
+        # the data/ files the test wrote (the last argument is the PHP code).
+        cd "$FAKE_APP_DIR" && php -r "${@: -1}" ;;
 esac
 exit 0
 """
+
+# What the release settings must read back as, and the names the platform keeps in data/config-internal.php
+# (it lists them in systemConfig.php) instead of data/config.php.
+RELEASE_READ_BACK = {
+    "cleanupDeletedRecords": "false", "cleanupAudit": "false", "cleanupActionHistoryPeriod": "'6 months'",
+    "cleanupAuthLogPeriod": "'13 months'", "adminExtensionUpload": "false", "authAnotherUserDisabled": "true",
+    "adminPanelIframeDisabled": "true", "exportDisabled": "false",
+    # CRM-ACC-001C: passwords, recovery and the second factor
+    "passwordStrengthLength": "14", "passwordStrengthLetterCount": "1", "passwordStrengthNumberCount": "1",
+    "passwordStrengthBothCases": "true", "passwordGenerateLength": "16", "passwordRecoveryDisabled": "true",
+    "passwordRecoveryForAdminDisabled": "true", "passwordRecoveryForInternalUsersDisabled": "true",
+    "auth2FA": "true", "auth2FAForced": "true", "auth2FAInPortal": "false", "auth2FAMethodList": "['Totp']",
+    "authenticationMethod": "'Espo'"}
+STORED_INTERNALLY = ("adminExtensionUpload", "authAnotherUserDisabled", "adminPanelIframeDisabled")
 
 
 class TestApplyReleaseSettings(tb.ShellEnv):
@@ -768,6 +801,30 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         with open(self.env_file, "w") as fh:
             fh.write(tb.env_text())
         os.chmod(self.env_file, 0o600)
+        self.app = os.path.join(self.tmp, "app")
+        os.makedirs(os.path.join(self.app, "data"))
+        self.store()
+
+    def store(self, config=None, internal=None, state=None):
+        """Write the stand-in's data files. Defaults: each setting where the platform keeps it and with the exact
+        read-back value. config/internal/state map a name to a PHP literal, or to None to leave the name out."""
+        files = {"config": {n: v for n, v in RELEASE_READ_BACK.items() if n not in STORED_INTERNALLY},
+                 "config-internal": {n: v for n, v in RELEASE_READ_BACK.items() if n in STORED_INTERNALLY},
+                 "state": {}}
+        for key, change in (("config", config), ("config-internal", internal), ("state", state)):
+            for name, literal in (change or {}).items():
+                if literal is None:
+                    files[key].pop(name, None)
+                else:
+                    files[key][name] = literal
+        for key, values in files.items():
+            with open(os.path.join(self.app, "data", key + ".php"), "w") as fh:
+                fh.write("<?php\nreturn [" + "".join(f"'{n}' => {v}, " for n, v in values.items()) + "];\n")
+
+    def store_wrong(self, name, literal):
+        """The setting wrong (or, with None, missing) in the file that holds it."""
+        key = "internal" if name in STORED_INTERNALLY else "config"
+        self.store(**{key: {name: literal}})
 
     def step(self, code, extra=None):
         script = (f"set -euo pipefail; . {tb.SCRIPTS}/deploy_release.sh; "
@@ -776,7 +833,7 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         env = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "CRM_RUNTIME_DIR": self.runtime,
                "CRM_TEST_ROOT": os.path.join(self.tmp, "runtime"), "REAL_STAT": shutil.which("stat"),
                "FAKE_ROOT_DIR": os.path.join(self.tmp, "runtime"), "FAKE_DOCKER_LOG": self.log,
-               "HOME": self.tmp, "TMPDIR": self.tmp}
+               "HOME": self.tmp, "TMPDIR": self.tmp, "FAKE_APP_DIR": self.app}
         env.update(extra or {})
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=60,
                               stdin=subprocess.DEVNULL)
@@ -788,20 +845,65 @@ class TestApplyReleaseSettings(tb.ShellEnv):
         sets = [c.split("config:set ", 1)[1] for c in calls if "config:set" in c]
         self.assertEqual(sets, ["cleanupDeletedRecords false --type=bool", "cleanupAudit false --type=bool",
                                 "cleanupActionHistoryPeriod 6 months --type=string",
-                                "cleanupAuthLogPeriod 13 months --type=string"])
-        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 4)
-        self.assertEqual(len([c for c in calls if "data/config.php" in c and "array_key_exists" not in c]), 4)
+                                "cleanupAuthLogPeriod 13 months --type=string",
+                                "adminExtensionUpload false --type=bool",
+                                "authAnotherUserDisabled true --type=bool",
+                                "adminPanelIframeDisabled true --type=bool",
+                                "exportDisabled false --type=bool",
+                                "passwordStrengthLength 14 --type=int", "passwordStrengthLetterCount 1 --type=int",
+                                "passwordStrengthNumberCount 1 --type=int",
+                                "passwordStrengthBothCases true --type=bool", "passwordGenerateLength 16 --type=int",
+                                "passwordRecoveryDisabled true --type=bool",
+                                "passwordRecoveryForAdminDisabled true --type=bool",
+                                "passwordRecoveryForInternalUsersDisabled true --type=bool",
+                                "auth2FA true --type=bool", "auth2FAForced true --type=bool",
+                                "auth2FAInPortal false --type=bool", 'auth2FAMethodList ["Totp"] --type=json',
+                                "authenticationMethod Espo --type=string"])
+        self.assertEqual(len([c for c in calls if "array_key_exists" in c]), 21)
+        self.assertEqual(len([c for c in calls if "config-internal" in c]), 21)
 
     def test_a_wrong_read_back_fails_the_deploy(self):
         for name, wrong in (("cleanupDeletedRecords", "true"), ("cleanupDeletedRecords", "'false'"),
-                            ("cleanupAudit", "NULL"), ("cleanupActionHistoryPeriod", "'15 months'"),
-                            ("cleanupAuthLogPeriod", "'2 months'"), ("cleanupAuthLogPeriod", "")):
+                            ("cleanupAudit", None), ("cleanupActionHistoryPeriod", "'15 months'"),
+                            ("cleanupAuthLogPeriod", "'2 months'"), ("cleanupAuthLogPeriod", None),
+                            ("adminExtensionUpload", "true"), ("adminExtensionUpload", "'false'"),
+                            ("adminExtensionUpload", None), ("authAnotherUserDisabled", "false"),
+                            ("adminPanelIframeDisabled", "NULL"), ("adminPanelIframeDisabled", None),
+                            ("exportDisabled", "true")):
             with self.subTest(setting=name, read_back=wrong):
-                res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED",
-                                extra={"FAKE_WRONG": name, "FAKE_WRONG_VALUE": wrong})
+                self.store_wrong(name, wrong)
+                res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
                 self.assertEqual(res.returncode, 1)
                 self.assertIn(f"setting {name} read back as", res.stderr)
                 self.assertNotIn("NOT-REACHED", res.stdout)
+
+    def test_a_value_the_platform_keeps_in_the_internal_file_only_passes(self):
+        """CRM-ACC-001AR C1: adminExtensionUpload sits in data/config-internal.php and nowhere in data/config.php."""
+        for name in STORED_INTERNALLY:
+            with open(os.path.join(self.app, "data", "config.php")) as fh:
+                self.assertNotIn(f"'{name}'", fh.read())
+            with open(os.path.join(self.app, "data", "config-internal.php")) as fh:
+                self.assertIn(f"'{name}'", fh.read())
+        res = self.step(f"apply_release_settings {REPO}; echo REACHED")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("REACHED", res.stdout)
+
+    def test_the_read_back_follows_the_platforms_merge_order(self):
+        """Later files override earlier ones, as Espo\\Core\\Utils\\Config::load merges them."""
+        # a stale wrong value in data/config.php under a right one in the internal file: the right one is stored
+        self.store(config={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo REACHED")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # the reverse: a right value in data/config.php under a wrong internal one is not what the platform reads
+        self.store(config={"adminExtensionUpload": "false"}, internal={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("setting adminExtensionUpload read back as 'true'", res.stderr)
+        # data/state.php is merged last
+        self.store(state={"adminExtensionUpload": "true"})
+        res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("setting adminExtensionUpload read back as 'true'", res.stderr)
 
     def test_an_unknown_setting_name_fails_the_deploy(self):
         res = self.step(f"apply_release_settings {REPO}; echo NOT-REACHED", extra={"FAKE_UNKNOWN": "cleanupAudit"})
@@ -939,8 +1041,7 @@ class FakeEspo:
 
 
 class TestIdentityReport(unittest.TestCase):
-    ENV = {crm_api.ENV_BASE_URL: "http://crm.example.invalid:8180", crm_api.ENV_USERNAME: "u",
-           crm_api.ENV_PASSWORD: "p"}
+    ENV = {crm_api.ENV_BASE_URL: "http://crm.example.invalid:8180", **tooling_env("er-reader")}
 
     def run_main(self, fake, env=None):
         import io
@@ -977,7 +1078,7 @@ class TestIdentityReport(unittest.TestCase):
     def test_the_report_names_no_credential(self):
         code, out = self.run_main(FakeEspo({"c1": "a1"}, {"a1": []}))
         self.assertNotIn("p", set(json.loads(out)) - {"count", "contactIds"})
-        self.assertNotIn(self.ENV[crm_api.ENV_PASSWORD] + "@", out)
+        self.assertNotIn(tooling_secret.SECRET, out)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,23 @@
         {"name": "cleanupDeletedRecords", "type": "bool", "value": false},
         {"name": "cleanupAudit", "type": "bool", "value": false},
         {"name": "cleanupActionHistoryPeriod", "type": "string", "value": "6 months"},
-        {"name": "cleanupAuthLogPeriod", "type": "string", "value": "13 months"}
+        {"name": "cleanupAuthLogPeriod", "type": "string", "value": "13 months"},
+        {"name": "adminExtensionUpload", "type": "bool", "value": false},
+        {"name": "authAnotherUserDisabled", "type": "bool", "value": true},
+        {"name": "adminPanelIframeDisabled", "type": "bool", "value": true},
+        {"name": "exportDisabled", "type": "bool", "value": false},
+        {"name": "passwordStrengthLength", "type": "int", "value": 14},
+        {"name": "passwordStrengthLetterCount", "type": "int", "value": 1},
+        {"name": "passwordStrengthNumberCount", "type": "int", "value": 1},
+        {"name": "passwordStrengthBothCases", "type": "bool", "value": true},
+        {"name": "passwordGenerateLength", "type": "int", "value": 16},
+        {"name": "passwordRecoveryDisabled", "type": "bool", "value": true},
+        {"name": "passwordRecoveryForAdminDisabled", "type": "bool", "value": true},
+        {"name": "passwordRecoveryForInternalUsersDisabled", "type": "bool", "value": true},
+        {"name": "auth2FA", "type": "bool", "value": true},
+        {"name": "auth2FAForced", "type": "bool", "value": true},
+        {"name": "auth2FAInPortal", "type": "bool", "value": false},
+        {"name": "auth2FAMethodList", "type": "json", "value": ["Totp"]},
+        {"name": "authenticationMethod", "type": "string", "value": "Espo"}
     ]
 }

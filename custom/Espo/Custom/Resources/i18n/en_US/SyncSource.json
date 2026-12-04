@@ -1,0 +1,15 @@
+{
+    "labels": {
+        "SyncSource": "Sync source"
+    },
+    "scopeNames": {
+        "SyncSource": "Sync source"
+    },
+    "scopeNamesPlural": {
+        "SyncSource": "Sync sources"
+    },
+    "fields": {
+        "name": "Name",
+        "eligible": "Eligible"
+    }
+}
