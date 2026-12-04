@@ -93,6 +93,33 @@ class TestSyncPhp(unittest.TestCase):
         self.assertEqual(self.result["interrupt.late_item_refused"], "Conflict")
         self.assertEqual(self.val("interrupt.never_completed"), ["null", None])
 
+    def test_a_checkpoint_belongs_to_the_source_that_was_imported(self):
+        self.assertEqual(self.val("checkpoint.another_source_has_its_own"), None)
+        self.assertEqual(self.val("checkpoint.another_source_starts_empty"), ["SRC-B", None])
+        self.assertEqual(self.val("checkpoint.unidentified_source_has_none"), None)
+        self.assertEqual(self.result["source.unidentified_incremental_refused"], "BadRequest")
+        self.assertEqual(self.val("source.unidentified_full_allowed"), ["requested", None, None])
+        self.assertEqual(self.result["source.older_extract_refused"], "Conflict")
+        self.assertEqual(self.result["source.preview_from_another_source_refused"], "Conflict")
+        self.assertEqual(self.result["source.preview_without_identity_refused"], "Conflict")
+        self.assertEqual(self.val("confirm.older_extract_refused"), ["Conflict", "previewed"])
+        self.assertEqual(self.val("item.update_stamp")[3], "SRC-A", "every written record is stamped with its source")
+
+    def test_a_conflict_is_resolved_only_by_a_named_choice_made_in_the_confirmation(self):
+        self.assertEqual(self.val("conflict.listed_without_values")[2], ["key", "entity", "recordId", "fields"], "names, never values")
+        for name in ("unlisted_record_refused", "bad_choice_refused", "all_is_not_a_choice"):
+            self.assertEqual(self.result["conflict." + name], "BadRequest", name)
+        self.assertEqual(self.val("conflict.refusals_changed_nothing"), ["previewed", 0])
+        self.assertEqual(self.val("conflict.confirmed_with_use")[:1], [{"Account:001AAAAAAAAAAAAAAA": "use"}])
+        self.assertEqual(self.val("conflict.holding_is_the_default")[0], [], "a conflict that is not chosen stays held")
+        for name in ("keep_is_not_what_was_confirmed", "unconfirmed_record_refused", "a_create_cannot_carry_a_resolution"):
+            self.assertEqual(self.val("conflict." + name), {"result": "refused", "reason": "resolution_not_confirmed"}, name)
+        self.assertEqual(self.val("conflict.use_is_refused_if_the_record_changed_again")["result"], "changed")
+        name, website = self.val("conflict.use_result")[:2]
+        self.assertEqual((name, website), ("From Salesforce", "https://local.example.test"), "only the confirmed field is written")
+        self.assertEqual(self.val("conflict.keep_result")[0], "Local edit", "keep never changes the record")
+        self.assertIn('"keep":0,"use":1', self.val("conflict.audit_counts_the_choices")[0], "the audit holds counts only")
+
     def test_a_retried_item_is_recognised_and_not_counted_twice(self):
         self.assertEqual(self.val("item.update_again_is_not_counted_twice")["result"], "already")
         self.assertEqual(self.val("item.create_again_is_not_counted_twice")["result"], "already")
@@ -116,6 +143,16 @@ MUTATIONS = {
     "an ended run can be edited": (os.path.join("Hooks", "SyncRun", "ProtectSyncRun.php"), "in_array((string) $entity->getFetched('status'), SyncService" + SCOPE + "TERMINAL, true)", "false"),
     "the baseline can be edited": (os.path.join("Hooks", "Account", "ProtectSyncBase.php"), "throw new Forbidden('The Salesforce sync baseline", "return; throw new Forbidden('The Salesforce sync baseline"),
     "a checkpoint is taken from a partial run": (SERVICE, "$watermark = $outcome === 'completed' ?", "$watermark = true ?"),
+    "a checkpoint is shared by every source": (SERVICE, "->where(['kind' => 'apply', 'status' => 'completed', 'sourceId' => $sourceId])", "->where(['kind' => 'apply', 'status' => 'completed'])"),
+    "an older extract can be requested": (SERVICE, "if ($last && $snapshotAt !== null && $last->get('snapshotAt') && (string) $snapshotAt < (string) $last->get('snapshotAt')) {", "if (false) {"),
+    "an older extract can be confirmed": (SERVICE, "if ($last && $preview->get('snapshotAt') && $last->get('snapshotAt') && (string) $preview->get('snapshotAt') < (string) $last->get('snapshotAt')) {", "if (false) {"),
+    "an unidentified source can be compared incrementally": (SERVICE, "if ($mode === 'incremental' && $sourceId === null) {", "if (false) {"),
+    "the source of a preview is not checked": (SERVICE, "if (($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')) {", "if (false) {"),
+    "the stamp forgets its source": (SERVICE, "'s' => $source, 'f' => $out", "'s' => null, 'f' => $out"),
+    "any record can be named in a choice": (SERVICE, "!in_array($key, $keys, true) ||", "false ||"),
+    "a choice need not be Keep or Use": (SERVICE, "!in_array($choice, ['keep', 'use'], true)", "false"),
+    "a resolution need not have been confirmed": (SERVICE, "if ($resolution !== '' && ($op === 'create' ||", "if (false && ($op === 'create' ||"),
+    "the incremental checkpoint is not rechecked": (SERVICE, "if ($preview->get('mode') === 'incremental' && (string) $preview->get('watermarkIn') !== (string) $this->checkpoint($sourceId)) {", "if (false) {"),
 }
 
 
@@ -201,7 +238,9 @@ class TestShape(unittest.TestCase):
         self.assertRegex(route, r"ADMIN = \['state', 'preview', 'confirm', 'cancel'\]")
         self.assertRegex(route, r"PROCESSOR = \['claim', 'sources', 'previewresult', 'heartbeat', 'finish', 'item', 'deletedids'\]")
         self.assertIn("!$this->user->isAdmin() || $this->user->isApi() || $this->user->isPortal()", route)
-        self.assertIn("!$this->user->isApi() || !$this->acl->checkScope('Import')", route)
+        self.assertIn("!$this->user->isApi() || $this->user->getUserName() !== SyncService" + SCOPE + "PROCESSOR_USER", route)
+        self.assertNotIn("checkScope", route, "the processor is told apart by its account, not by a scope a role could hold")
+        self.assertIn("PROCESSOR_USER = 'er-sync'", read(CUSTOM, SERVICE))
         self.assertLess(route.index("requireAdministrator();"), route.index("$this->service->state()"))
 
     def test_the_protection_hooks_have_no_exemption(self):
@@ -224,11 +263,17 @@ class TestShape(unittest.TestCase):
         self.assertNotRegex(engine, r"simple_salesforce|requests|urllib|http\.client|socket|salesforce\.com|login\.salesforce")
         self.assertNotRegex(engine, r"firmGroup|moveToGroup")
 
-    def test_the_processor_script_is_dev_only_root_only_and_never_reads_the_extracts(self):
+    def test_the_processor_script_is_dev_only_service_user_only_and_never_reads_the_extracts(self):
         script = read(REPO, "scripts", "sync.sh")
         self.assertIn('SNAPSHOT_BASE="$RUNTIME_BASE/dev/sync-snapshots"', script)
-        self.assertIn('envfile="$RUNTIME_BASE/dev/load.env"', script)
-        self.assertIn('[ "$EUID" -eq "$REQUIRED_UID" ] || die "must be run as root"', script)
+        self.assertIn('envfile="$RUNTIME_BASE/dev/sync-worker.env"', script)
+        self.assertIn("REQUIRED_USER=crm-sync", script)
+        self.assertIn('[ "$SERVICE_UID" -ne 0 ] || die "the service user must not be root"', script)
+        self.assertIn('[ "$EUID" -eq "$SERVICE_UID" ] || die "must be run as $REQUIRED_USER"', script)
+        self.assertIn("\"0 $SERVICE_GID 750\"", script)
+        self.assertIn('exec 9> "$PLAN_BASE/.worker.lock"', script)
+        self.assertNotIn("load.env", script, "the worker never holds the importer's key")
+        self.assertNotIn("CRM_LOAD_API_KEY", script)
         self.assertNotRegex(script, r"(?m)^\s*beta\)|--target|migrate/snapshots|-extract|-count")
         self.assertIn("there is no beta mode", script)
         self.assertIn("exec python3 -I -B", script)
@@ -293,7 +338,7 @@ class TestPage(unittest.TestCase):
     def test_the_page_says_when_the_processor_is_not_running(self):
         js = read(self.VIEW)
         self.assertIn("processorAlive", js)
-        self.assertIn("The sync processor has not checked in recently", js)
+        self.assertIn("The sync worker has not checked in recently", js)
 
 
 if __name__ == "__main__":

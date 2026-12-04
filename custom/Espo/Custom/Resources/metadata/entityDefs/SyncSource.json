@@ -51,6 +51,16 @@
         "modifiedBy": {
             "type": "link",
             "readOnly": true
+        },
+        "sourceId": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "snapshotAt": {
+            "type": "varchar",
+            "maxLength": 24,
+            "readOnly": true
         }
     },
     "links": {

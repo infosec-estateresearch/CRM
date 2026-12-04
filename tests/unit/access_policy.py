@@ -342,7 +342,7 @@ def rule_import_api_only(doc):
 
 def rule_reader_changes_nothing(doc):
     """ER Reader (the reporting tooling account): reads, and nothing else. Every entity scope is read-only or
-    false, every administrative permission is 'no', and it is held by the one API user er-reader."""
+    false, every administrative permission is 'no', and it is held by the two API users er-reader (reports) and er-sync (the sync worker)."""
     out = []
     roles = _roles(doc)
     role = roles.get(READER)
@@ -360,9 +360,9 @@ def rule_reader_changes_nothing(doc):
     for key in READER_PERMISSIONS:
         if role.get(key) != "no":
             out.append(f"{READER}: {key} is {role.get(key)!r}, expected 'no'")
-    holders = [u.get("userName") for u in doc.get("apiUsers") or [] if READER in (u.get("roles") or [])]
-    if holders != ["er-reader"]:
-        out.append(f"{READER} is held by {holders}, expected only ['er-reader']")
+    holders = sorted(u.get("userName") for u in doc.get("apiUsers") or [] if READER in (u.get("roles") or []))
+    if holders != ["er-reader", "er-sync"]:
+        out.append(f"{READER} is held by {holders}, expected only ['er-reader', 'er-sync'] (the reports, and the sync worker)")
     return out
 
 

@@ -25,7 +25,13 @@ use Throwable;
  *
  * Rules held here, whatever the caller:
  * - only an administrator starts a preview, confirms an apply or cancels (server-side check, in the API action);
- * - only the sync processor (an API account with the import role) claims runs, reports and writes records;
+ * - only the sync processor (the API account er-sync, which holds the read-only role) claims runs, reports and
+ *   writes records, and only through the routes here;
+ * - a checkpoint belongs to the source that was imported (the identity its sealed manifest declares): a source with
+ *   no declared identity has none and is compared in full only, and an older extract of a source is refused;
+ * - a conflicting record is held unless the administrator chose, for that record and in the confirmation of that
+ *   preview, to keep the CRM's values or to take Salesforce's; the choice is stored on the run and checked again
+ *   for every record written;
  * - one run is active at a time; a preview can be confirmed once, only while it is the latest and the checkpoint has
  *   not moved; the apply it makes is bound to the preview's digest;
  * - the audit of a confirmation, of an apply starting and of every outcome is written in the same transaction as the
@@ -61,6 +67,8 @@ class SyncService
     public const ACTIVE = ['requested', 'running', 'confirmed', 'applying'];
     public const TERMINAL = ['completed', 'partial', 'failed', 'cancelled', 'interrupted', 'stale', 'used'];
     public const MODES = ['incremental', 'full'];
+    public const PROCESSOR_USER = 'er-sync';
+    public const CONFLICT_LIMIT = 40;
 
     /** Seconds without a report after which a running run is interrupted; and the processor is taken as stopped. */
     public const SILENCE_SECONDS = 600;
@@ -150,6 +158,24 @@ class SyncService
         return is_array($data) ? $data : [];
     }
 
+    /** @return list<array<string, mixed>> */
+    private function decodeList(?string $text): array
+    {
+        $data = $text ? json_decode($text, true) : null;
+
+        return is_array($data) ? array_values($data) : [];
+    }
+
+    private function cleanId(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^[A-Za-z0-9._-]{1,64}$/', $value) ? $value : null;
+    }
+
+    private function cleanStamp(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/', $value) ? str_replace('T', ' ', substr($value, 0, 19)) : null;
+    }
+
     /** @return array<string, mixed> counts and codes only, never record content */
     public function describe(Entity $run): array
     {
@@ -163,15 +189,27 @@ class SyncService
             'tally' => $this->decode($run->get('tally')), 'errorCode' => $run->get('errorCode'), 'requestedByName' => $run->get('requestedByName'),
             'requestedAt' => $run->get('requestedAt'), 'confirmedByName' => $run->get('confirmedByName'),
             'confirmedAt' => $run->get('confirmedAt'), 'startedAt' => $run->get('startedAt'), 'finishedAt' => $run->get('finishedAt'),
+            'sourceId' => $run->get('sourceId'), 'snapshotAt' => $run->get('snapshotAt'),
+            'conflicts' => $this->decodeList($run->get('conflicts')), 'resolutions' => $this->decode($run->get('resolutions')),
         ];
     }
 
-    public function checkpoint(): ?string
+    /** The watermark of the last completed apply of this source. A source without a declared identity has none. */
+    public function checkpoint(?string $sourceId): ?string
     {
-        $run = $this->entityManager->getRDBRepository(self::RUN)
-            ->where(['kind' => 'apply', 'status' => 'completed'])->order('finishedAt', 'DESC')->limit(0, 1)->findOne();
+        $run = $this->lastApplied($sourceId);
 
         return $run ? ($run->get('watermarkOut') ?: null) : null;
+    }
+
+    private function lastApplied(?string $sourceId): ?Entity
+    {
+        if ($sourceId === null || $sourceId === '') {
+            return null;
+        }
+
+        return $this->entityManager->getRDBRepository(self::RUN)
+            ->where(['kind' => 'apply', 'status' => 'completed', 'sourceId' => $sourceId])->order('finishedAt', 'DESC')->limit(0, 1)->findOne();
     }
 
     public function processorAlive(): bool
@@ -226,8 +264,10 @@ class SyncService
         $sources = [];
 
         foreach ($this->entityManager->getRDBRepository(self::SOURCE)->order('name')->find() as $source) {
+            $id = $source->get('sourceId') ?: null;
             $sources[] = ['name' => $source->get('name'), 'kind' => $source->get('kind'), 'eligible' => (bool) $source->get('eligible'),
-                'reason' => $source->get('reason'), 'digest' => $source->get('digest'), 'counts' => $this->decode($source->get('counts'))];
+                'reason' => $source->get('reason'), 'digest' => $source->get('digest'), 'counts' => $this->decode($source->get('counts')),
+                'identified' => $id !== null, 'sourceId' => $id, 'snapshotAt' => $source->get('snapshotAt') ?: null, 'checkpoint' => $this->checkpoint($id)];
         }
 
         $runs = [];
@@ -236,8 +276,7 @@ class SyncService
             $runs[] = $this->describe($run);
         }
 
-        return ['sources' => $sources, 'runs' => $runs, 'checkpoint' => $this->checkpoint(), 'processorAlive' => $this->processorAlive(),
-            'modes' => self::MODES];
+        return ['sources' => $sources, 'runs' => $runs, 'processorAlive' => $this->processorAlive(), 'modes' => self::MODES];
     }
 
     /** @return array<string, mixed> */
@@ -255,6 +294,19 @@ class SyncService
                 throw new BadRequest('That source is not available for a sync here.');
             }
 
+            $sourceId = $catalogue->get('sourceId') ?: null;
+            $snapshotAt = $catalogue->get('snapshotAt') ?: null;
+
+            if ($mode === 'incremental' && $sourceId === null) {
+                throw new BadRequest('This source does not declare its identity, so only a full comparison is possible.');
+            }
+
+            $last = $this->lastApplied($sourceId);
+
+            if ($last && $snapshotAt !== null && $last->get('snapshotAt') && (string) $snapshotAt < (string) $last->get('snapshotAt')) {
+                throw new Conflict('This extract is older than the one last applied from this source. It cannot be used.');
+            }
+
             if ($this->entityManager->getRDBRepository(self::RUN)->where(['status' => self::ACTIVE])->findOne()) {
                 throw new Conflict('A sync run is already in progress.');
             }
@@ -268,7 +320,8 @@ class SyncService
             $run = $this->entityManager->getNewEntity(self::RUN);
             $run->set([
                 'name' => 'Preview ' . $this->now(), 'kind' => 'preview', 'status' => 'requested', 'mode' => $mode,
-                'sourceName' => $source, 'watermarkIn' => $this->checkpoint(), 'requestedById' => $admin->getId(),
+                'sourceName' => $source, 'sourceId' => $sourceId, 'snapshotAt' => $snapshotAt,
+                'watermarkIn' => $mode === 'incremental' ? $this->checkpoint($sourceId) : null, 'requestedById' => $admin->getId(),
                 'requestedByName' => $admin->getUserName(), 'requestedAt' => $this->now(), 'heartbeatAt' => $this->now(),
             ]);
             $this->save($run);
@@ -280,9 +333,9 @@ class SyncService
     }
 
     /** @return array<string, mixed> */
-    public function confirm(User $admin, string $previewId, string $digest): array
+    public function confirm(User $admin, string $previewId, string $digest, array $resolutions = []): array
     {
-        return $this->exclusively(function () use ($admin, $previewId, $digest): array {
+        return $this->exclusively(function () use ($admin, $previewId, $digest, $resolutions): array {
             $this->interruptSilent();
             $preview = $this->run($previewId, true);
 
@@ -298,19 +351,32 @@ class SyncService
                 throw new Conflict('A sync run is already in progress.');
             }
 
-            if ((string) $preview->get('watermarkIn') !== (string) $this->checkpoint()) {
+            $sourceId = $preview->get('sourceId') ?: null;
+
+            if ($preview->get('mode') === 'incremental' && (string) $preview->get('watermarkIn') !== (string) $this->checkpoint($sourceId)) {
                 throw new Conflict('The sync checkpoint moved after this preview. Run a new preview.');
             }
 
+            $last = $this->lastApplied($sourceId);
+
+            if ($last && $preview->get('snapshotAt') && $last->get('snapshotAt') && (string) $preview->get('snapshotAt') < (string) $last->get('snapshotAt')) {
+                throw new Conflict('A newer extract of this source was applied after this preview. Run a new preview.');
+            }
+
+            $chosen = $this->cleanResolutions($resolutions, $this->decodeList($preview->get('conflicts')));
             $counts = $this->decode($preview->get('counts'));
-            $planned = (int) ($counts['planned'] ?? 0);
+            $counts['resolved_keep'] = count(array_filter($chosen, fn($c) => $c === 'keep'));
+            $counts['resolved_use'] = count(array_filter($chosen, fn($c) => $c === 'use'));
+            $planned = (int) ($counts['planned'] ?? 0) + count($chosen);
+            $counts['planned'] = $planned;
             $apply = $this->entityManager->getNewEntity(self::RUN);
             $apply->set([
                 'name' => 'Apply ' . $this->now(), 'kind' => 'apply', 'status' => 'confirmed', 'mode' => $preview->get('mode'),
                 'sourceName' => $preview->get('sourceName'), 'previewRunId' => $preview->getId(),
                 'snapshotDigest' => $preview->get('snapshotDigest'), 'previewDigest' => $preview->get('previewDigest'),
                 'mappingVersion' => $preview->get('mappingVersion'), 'ownershipVersion' => $preview->get('ownershipVersion'),
-                'watermarkIn' => $preview->get('watermarkIn'), 'counts' => $preview->get('counts'), 'reasons' => $preview->get('reasons'),
+                'sourceId' => $sourceId, 'snapshotAt' => $preview->get('snapshotAt'), 'resolutions' => json_encode($chosen) ?: '{}',
+                'watermarkIn' => $preview->get('watermarkIn'), 'counts' => json_encode($counts) ?: '{}', 'reasons' => $preview->get('reasons'),
                 'requestedById' => $preview->get('requestedById'), 'requestedByName' => $preview->get('requestedByName'),
                 'requestedAt' => $preview->get('requestedAt'), 'confirmedById' => $admin->getId(),
                 'confirmedByName' => $admin->getUserName(), 'confirmedAt' => $this->now(), 'heartbeatAt' => $this->now(),
@@ -320,10 +386,34 @@ class SyncService
             $this->save($preview);
             // The audit is part of the same transaction: no confirmation without its record, no record without it.
             $this->auditor($admin)->record(self::KIND_CONFIRMED, self::RUN, (string) $apply->getId(), (string) $apply->get('name'), $planned,
-                json_encode(['preview' => $preview->getId(), 'digest' => substr($digest, 0, 16)]) ?: '');
+                json_encode(['preview' => $preview->getId(), 'digest' => substr($digest, 0, 16),
+                    'keep' => $counts['resolved_keep'], 'use' => $counts['resolved_use']]) ?: '');
 
             return $this->describe($apply);
         });
+    }
+
+    /**
+     * What the administrator chose for conflicting records, as {"Entity:sfId": "keep"|"use"}. Only a record the preview
+     * listed as a conflict can be chosen, and only one of the two choices; anything else refuses the confirmation.
+     * There is no choice that applies to "all": each record is named.
+     *
+     * @param array<mixed> $given @param list<array<string, mixed>> $listed @return array<string, string>
+     */
+    private function cleanResolutions(array $given, array $listed): array
+    {
+        $keys = array_map(fn($c) => (string) ($c['key'] ?? ''), $listed);
+        $out = [];
+
+        foreach ($given as $key => $choice) {
+            if (!is_string($key) || !in_array($key, $keys, true) || !in_array($choice, ['keep', 'use'], true)) {
+                throw new BadRequest('A choice names a record that this preview does not list as a conflict, or is not Keep or Use.');
+            }
+
+            $out[$key] = $choice;
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -364,6 +454,7 @@ class SyncService
                 $source->set([
                     'name' => $name, 'kind' => 'synthetic', 'eligible' => (bool) ($item['eligible'] ?? false),
                     'reason' => substr((string) ($item['reason'] ?? ''), 0, 120), 'digest' => substr((string) ($item['digest'] ?? ''), 0, 64),
+                    'sourceId' => $this->cleanId($item['sourceId'] ?? null), 'snapshotAt' => $this->cleanStamp($item['snapshotAt'] ?? null),
                     'counts' => json_encode($this->cleanCounts($item['counts'] ?? [])) ?: '{}', 'seenAt' => $this->now(),
                 ]);
                 $this->save($source);
@@ -475,9 +566,15 @@ class SyncService
                 throw new BadRequest('The digests are not valid.');
             }
 
+            if (($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')) {
+                throw new Conflict('The source of the extract is not the source this preview was requested for.');
+            }
+
             $counts = $this->cleanCounts($result['counts'] ?? []);
             $reasons = $this->cleanCounts($result['reasons'] ?? []);
+            $conflicts = $this->cleanConflicts($result['conflicts'] ?? []);
             $run->set([
+                'conflicts' => json_encode($conflicts) ?: '[]',
                 'status' => 'previewed', 'previewDigest' => $digest, 'snapshotDigest' => $snapshot,
                 'mappingVersion' => (int) ($result['mappingVersion'] ?? 0), 'ownershipVersion' => (int) ($result['ownershipVersion'] ?? 0),
                 'counts' => json_encode($counts) ?: '{}', 'reasons' => json_encode($reasons) ?: '{}', 'finishedAt' => $this->now(),
@@ -489,6 +586,36 @@ class SyncService
 
             return $this->describe($run);
         });
+    }
+
+    /**
+     * The conflicts a preview lists for the administrator: the record, and the NAMES of the fields that differ on both
+     * sides. No value, from either side, ever reaches the run record or the page.
+     *
+     * @param mixed $listed @return list<array<string, mixed>>
+     */
+    private function cleanConflicts(mixed $listed): array
+    {
+        $out = [];
+
+        foreach (is_array($listed) ? $listed : [] as $item) {
+            if (!is_array($item) || count($out) >= self::CONFLICT_LIMIT) {
+                continue;
+            }
+
+            $key = (string) ($item['key'] ?? '');
+            $entity = (string) ($item['entity'] ?? '');
+            $fields = array_values(array_filter((array) ($item['fields'] ?? []), fn($f) => is_string($f) && preg_match('/^[A-Za-z][A-Za-z0-9]{0,40}$/', $f)));
+
+            if (!preg_match('/^(Account|Contact):[A-Za-z0-9]{15,18}$/', $key) || !str_starts_with($key, $entity . ':') || $fields === []
+                || !preg_match('/^[A-Za-z0-9]{1,24}$/', (string) ($item['recordId'] ?? ''))) {
+                continue;
+            }
+
+            $out[] = ['key' => $key, 'entity' => $entity, 'recordId' => (string) $item['recordId'], 'fields' => array_slice($fields, 0, 20)];
+        }
+
+        return $out;
     }
 
     public function heartbeat(string $runId, string $instance): void
@@ -679,7 +806,16 @@ class SyncService
             throw new BadRequest('The item is not valid.');
         }
 
-        $stamp = $this->stamp($item['base'] ?? [], (int) ($item['mapping'] ?? 0), $owned, $sfId, $runId);
+        $resolution = (string) ($item['resolution'] ?? '');
+
+        if ($resolution !== '' && ($op === 'create' || ($this->decode($run->get('resolutions'))[$type . ':' . $sfId] ?? null) !== $resolution)) {
+            // A record whose conflict was not chosen in the confirmation of this very run is never written as a resolution.
+            $this->exclusively(fn() => $this->bump($runId, 'refused'));
+
+            return ['result' => 'refused', 'reason' => 'resolution_not_confirmed'];
+        }
+
+        $stamp = $this->stamp($item['base'] ?? [], (int) ($item['mapping'] ?? 0), $owned, $sfId, $runId, $run->get('sourceId') ?: null);
 
         try {
             $outcome = $this->exclusively(function () use ($type, $op, $set, $expect, $sfId, $recordId, $stamp, $owned, $runId, $instance): array {
@@ -786,7 +922,7 @@ class SyncService
      * The baseline written with the record: for each Salesforce-owned field, a short hash of the imported value, keyed
      * by the record's Salesforce id and the field. The engine computes the hashes from the snapshot; no value is kept.
      */
-    private function stamp(mixed $base, int $mapping, array $fields, string $sfId, string $runId): string
+    private function stamp(mixed $base, int $mapping, array $fields, string $sfId, string $runId, ?string $source): string
     {
         $out = [];
 
@@ -796,7 +932,7 @@ class SyncService
             }
         }
 
-        return json_encode(['v' => 1, 'mapping' => $mapping, 'run' => $runId, 'f' => $out]) ?: '';
+        return json_encode(['v' => 1, 'mapping' => $mapping, 'run' => $runId, 's' => $source, 'f' => $out]) ?: '';
     }
 
     private function mergeStamp(string $current, string $new): string
@@ -808,8 +944,10 @@ class SyncService
             return $current;
         }
 
-        $merged = is_array($old) && ($old['mapping'] ?? null) === ($add['mapping'] ?? null) ? ($old['f'] ?? []) : [];
+        $same = is_array($old) && ($old['mapping'] ?? null) === ($add['mapping'] ?? null) && ($old['s'] ?? null) === ($add['s'] ?? null);
+        $merged = $same ? ($old['f'] ?? []) : [];
 
-        return json_encode(['v' => 1, 'mapping' => $add['mapping'] ?? 0, 'run' => $add['run'] ?? '', 'f' => array_merge($merged, $add['f'] ?? [])]) ?: '';
+        return json_encode(['v' => 1, 'mapping' => $add['mapping'] ?? 0, 'run' => $add['run'] ?? '', 's' => $add['s'] ?? null,
+            'f' => array_merge($merged, $add['f'] ?? [])]) ?: '';
     }
 }

@@ -52,8 +52,8 @@ def cont(i, account=0, **kw):
     return row
 
 
-def stamp(entity, sf, values, mapping=MV):
-    return json.dumps({"v": 1, "mapping": mapping, "run": "r0",
+def stamp(entity, sf, values, mapping=MV, source=None):
+    return json.dumps({"v": 1, "mapping": mapping, "run": "r0", "s": source,
                        "f": {f: field_hash(sf, f, v, f in set(MAPPING.get("textAttributes", {}).get(entity, ()))) for f, v in values.items()}})
 
 
@@ -73,9 +73,10 @@ class Base(unittest.TestCase):
                         snap.as_of, snap.t_start, synthetic=True)
         return snap, mapper
 
-    def plan(self, snap, mapper, crm=None, deleted=None, mode="full", mark=None, users=None):
+    def plan(self, snap, mapper, crm=None, deleted=None, mode="full", mark=None, users=None, source=None):
         crm = crm or {"Account": {}, "Contact": {}}
-        return build_plan(snap, mapper, MAPPING, OWN, crm, users or {}, deleted or {"Account": set(), "Contact": set()}, mode, mark)
+        return build_plan(snap, mapper, MAPPING, OWN, crm, users or {}, deleted or {"Account": set(), "Contact": set()}, mode, mark,
+                          source=source)
 
     def imported(self, entity, mapper, row, crm_id, **local):
         """A CRM record as a previous sync left it: the row's mapped values, stamped with their hashes."""
@@ -91,24 +92,24 @@ class Base(unittest.TestCase):
         return rec
 
     @staticmethod
-    def emulate(plan, crm, run="r1"):
+    def emulate(plan, crm, run="r1", source=None, items=None):
         """What the server's guarded write does with each item (create, update, rebase), for a second preview."""
         ids = 0
-        for item in order_items(plan):
+        for item in (items if items is not None else order_items(plan)):
             side = crm[item["entity"]]
             if item["op"] == "create":
                 ids += 1
                 rec = dict(item["set"], id=f"new-{item['sfId']}", sfId=item["sfId"], identityStatus="active")
                 if item.get("link"):
                     rec[item["link"]["field"]] = item["link"].get("id") or f"new-{item['link']['sfId']}"
-                rec["sfSyncBase"] = json.dumps({"v": 1, "mapping": item["mapping"], "run": run, "f": item["base"]})
+                rec["sfSyncBase"] = json.dumps({"v": 1, "mapping": item["mapping"], "run": run, "s": source, "f": item["base"]})
                 side[item["sfId"]] = rec
             else:
                 rec = side[item["sfId"]]
                 rec.update(item["set"])
                 old = json.loads(rec.get("sfSyncBase") or '{"f":{}}')
                 old["f"].update(item["base"])
-                old.update(mapping=item["mapping"], run=run)
+                old.update(mapping=item["mapping"], run=run, s=source)
                 rec["sfSyncBase"] = json.dumps(old)
 
 
@@ -257,6 +258,102 @@ class TestThreeWay(Base):
         plan = self.plan(snap, mapper, {"Account": {A[0]: self.imported("Account", mapper, acct(0), "crm-a0")}, "Contact": {C[0]: rec}})
         self.assertNotIn("title", [f for i in plan.items for f in i["set"]])
         self.assertEqual(plan.reasons, {})
+
+
+class TestConflictResolution(Base):
+    def conflicted(self, source=None):
+        row = acct(0)
+        snap0, mapper = self.snapshot([row], [])
+        rec = self.imported("Account", mapper, row, "crm-a0", name="Ours", website="https://ours.example.test")
+        snap, mapper = self.snapshot([dict(row, Name="Theirs", Website="https://theirs.example.test")], [])
+        return snap, mapper, {"Account": {A[0]: rec}, "Contact": {}}
+
+    def test_a_conflict_is_still_held_and_offers_two_choices_that_never_touch_other_fields(self):
+        snap, mapper, crm = self.conflicted()
+        plan = self.plan(snap, mapper, crm)
+        self.assertEqual((plan.items, plan.reasons), ([], {"conflict": 1}))
+        (conflict,) = plan.conflicts
+        self.assertEqual((conflict["key"], conflict["fields"]), (f"Account:{A[0]}", ["name", "website"]))
+        keep, use = conflict["keep"], conflict["use"]
+        self.assertEqual((keep["op"], keep["set"], keep["resolution"]), ("rebase", {}, "keep"))
+        self.assertEqual((use["op"], use["set"], use["resolution"]), ("update", {"name": "Theirs", "website": "https://theirs.example.test"}, "use"))
+        self.assertEqual(use["expect"], {"name": "Ours", "website": "https://ours.example.test"}, "use writes only if the CRM is still as previewed")
+        self.assertEqual(keep["expect"], use["expect"])
+        self.assertEqual(plan.result_counts().get("conflict_resolvable"), 1)
+
+    def test_the_summary_names_fields_and_never_values(self):
+        snap, mapper, crm = self.conflicted()
+        plan = self.plan(snap, mapper, crm)
+        text = json.dumps(plan.conflict_summary()) + json.dumps(plan.document())
+        for needle in ("Ours", "Theirs", "example.test"):
+            self.assertNotIn(needle, text)
+        self.assertEqual(plan.conflict_summary()[0]["recordId"], "crm-a0")
+
+    def test_keeping_moves_only_the_baseline_and_the_conflict_does_not_return_until_salesforce_changes_again(self):
+        snap, mapper, crm = self.conflicted()
+        plan = self.plan(snap, mapper, crm)
+        self.emulate(plan, crm, items=[plan.conflicts[0]["keep"]])
+        self.assertEqual((crm["Account"][A[0]]["name"], crm["Account"][A[0]]["website"]), ("Ours", "https://ours.example.test"))
+        again = self.plan(snap, mapper, crm)
+        self.assertEqual((again.items, again.conflicts, again.reasons), ([], [], {}))
+        snap2, mapper2 = self.snapshot([dict(acct(0), Name="Theirs again", Website="https://theirs.example.test")], [])
+        third = self.plan(snap2, mapper2, crm)
+        self.assertEqual((third.items, third.reasons), ([], {"conflict": 1}), "a further Salesforce change conflicts again")
+        snap3, mapper3 = self.snapshot([dict(acct(0), Name="Theirs", Website="https://theirs.example.test", Description="About, changed")], [])
+        fourth = self.plan(snap3, mapper3, crm)
+        self.assertEqual(fourth.reasons, {}, "a change to another field is not blocked by the earlier decision")
+        self.assertEqual([sorted(i["set"]) for i in fourth.items], [["description"]])
+
+    def test_using_salesforce_writes_its_values_and_the_second_run_is_a_no_op(self):
+        snap, mapper, crm = self.conflicted()
+        plan = self.plan(snap, mapper, crm)
+        self.emulate(plan, crm, items=[plan.conflicts[0]["use"]])
+        self.assertEqual((crm["Account"][A[0]]["name"], crm["Account"][A[0]]["website"]), ("Theirs", "https://theirs.example.test"))
+        again = self.plan(snap, mapper, crm)
+        self.assertEqual((again.items, again.conflicts), ([], []))
+
+    def test_a_field_with_no_baseline_cannot_be_resolved_by_a_choice(self):
+        snap, mapper, crm = self.conflicted()
+        crm["Account"][A[0]]["sfSyncBase"] = stamp("Account", A[0], {"name": "Firm 0"})       # website has no baseline
+        plan = self.plan(snap, mapper, crm)
+        self.assertEqual((plan.conflicts, plan.reasons), ([], {"conflict": 1}))
+
+    def test_the_choices_are_bound_into_the_digest(self):
+        snap, mapper, crm = self.conflicted()
+        a = self.plan(snap, mapper, copy.deepcopy(crm))
+        self.assertEqual(a.digest, self.plan(snap, mapper, copy.deepcopy(crm)).digest)
+        moved = copy.deepcopy(crm)
+        moved["Account"][A[0]]["name"] = "Ours but edited again"
+        self.assertNotEqual(self.plan(snap, mapper, moved).digest, a.digest)
+        self.assertEqual(a.document()["conflicts"][0]["fields"], ["name", "website"])
+
+    def test_a_resolution_cannot_move_an_ermowned_or_createonly_field(self):
+        snap, mapper, crm = self.conflicted()
+        crm["Account"][A[0]].update(firmGroupId="g1", identityStatus="active", successorId=None)
+        plan = self.plan(snap, mapper, crm)
+        for choice in ("keep", "use"):
+            self.assertLessEqual(set(plan.conflicts[0][choice]["set"]), {"name", "website"})
+
+
+class TestSourceBinding(Base):
+    def test_a_record_stamped_by_another_source_is_held_and_one_with_no_source_is_adopted(self):
+        row = acct(0)
+        snap0, mapper = self.snapshot([row], [])
+        snap, mapper = self.snapshot([dict(row, Name="Renamed")], [])
+        for stamped, current, held in ((None, "SRC-A", False), ("SRC-A", "SRC-A", False), ("SRC-A", "SRC-B", True), ("SRC-A", None, True)):
+            with self.subTest(stamped=stamped, current=current):
+                rec = self.imported("Account", mapper, row, "crm-a0")
+                rec["sfSyncBase"] = stamp("Account", A[0], {"name": row["Name"], "website": row["Website"]}, source=stamped)
+                plan = self.plan(snap, mapper, {"Account": {A[0]: rec}, "Contact": {}}, source=current)
+                if held:
+                    self.assertEqual((plan.items, plan.reasons), ([], {"source_changed": 1}))
+                else:
+                    self.assertEqual([i["set"] for i in plan.items], [{"name": "Renamed"}])
+
+    def test_the_source_is_in_the_digest_header(self):
+        snap, mapper = self.snapshot([acct(0)], [])
+        self.assertNotEqual(self.plan(snap, mapper, source="SRC-A").digest, self.plan(snap, mapper, source="SRC-B").digest)
+        self.assertEqual(self.plan(snap, mapper, source="SRC-A").header["source"], "SRC-A")
 
 
 class TestScope(Base):

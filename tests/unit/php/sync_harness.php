@@ -46,7 +46,11 @@ namespace {
         $p = new SyncPlatform($root, true);
         $svc = new SyncUnderTest($p, new SyncMetadata($root), FakeValidation::make(), fn(callable $work) => $work());
         $svc->admin = $p->userForTest();
-        $p->rows['SyncSource']['seed-1'] = ['id' => 'seed-1', 'name' => 'good.run-1', 'eligible' => true, 'seenAt' => gmdate('Y-m-d H:i:s')];
+        $now = gmdate('Y-m-d H:i:s');
+        $p->rows['SyncSource']['seed-1'] = ['id' => 'seed-1', 'name' => 'good.run-1', 'eligible' => true, 'seenAt' => $now, 'sourceId' => 'SRC-A', 'snapshotAt' => '2026-11-01 00:00:00'];
+        $p->rows['SyncSource']['seed-3'] = ['id' => 'seed-3', 'name' => 'plain.run-1', 'eligible' => true, 'seenAt' => $now];
+        $p->rows['SyncSource']['seed-4'] = ['id' => 'seed-4', 'name' => 'old.run-1', 'eligible' => true, 'seenAt' => $now, 'sourceId' => 'SRC-A', 'snapshotAt' => '2026-10-01 00:00:00'];
+        $p->rows['SyncSource']['seed-5'] = ['id' => 'seed-5', 'name' => 'other.run-1', 'eligible' => true, 'seenAt' => $now, 'sourceId' => 'SRC-B', 'snapshotAt' => '2026-11-02 00:00:00'];
         $p->rows['SyncSource']['seed-2'] = ['id' => 'seed-2', 'name' => 'bad.run-1', 'eligible' => false, 'seenAt' => gmdate('Y-m-d H:i:s')];
 
         return [$p, $svc, $p->userForTest()];
@@ -87,12 +91,14 @@ namespace {
     }
 
     /** A preview taken to the previewed state by the processor "p1" with $planned planned items. */
-    function previewed(SyncPlatform $p, S $svc, $admin, int $planned = 2): array
+    function previewed(SyncPlatform $p, S $svc, $admin, int $planned = 2, string $mode = 'full', string $source = 'good.run-1', string $sourceId = 'SRC-A'): array
     {
-        $run = $svc->requestPreview($admin, 'good.run-1', 'full');
+        $run = $svc->requestPreview($admin, $source, $mode);
         $svc->claim($admin, 'p1');
         $done = $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'mappingVersion' => 2,
-            'ownershipVersion' => 2, 'counts' => ['planned' => $planned, 'create' => $planned], 'reasons' => ['conflict' => 1]]);
+            'ownershipVersion' => 2, 'counts' => ['planned' => $planned, 'create' => $planned, 'conflict_resolvable' => 1], 'reasons' => ['conflict' => 1],
+            'sourceId' => $sourceId, 'snapshotAt' => '2026-11-01T00:00:00Z',
+            'conflicts' => [['key' => 'Account:' . SF_A, 'entity' => 'Account', 'recordId' => 'a1', 'fields' => ['name', 'website']]]]);
 
         return $done;
     }
@@ -146,7 +152,7 @@ namespace {
     [$p, $svc, $admin] = world();
     $run = $svc->requestPreview($admin, 'good.run-1', 'full');
     $svc->claim($admin, 'p1');
-    $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => ['planned' => 99999999999, 'x y' => 1, 'ok' => 3, 'neg' => -1, 'big' => 2000000000], 'reasons' => ['conflict' => 1]]);
+    $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => ['planned' => 99999999999, 'x y' => 1, 'ok' => 3, 'neg' => -1, 'big' => 2000000000], 'reasons' => ['conflict' => 1], 'sourceId' => 'SRC-A']);
     line('preview.counts_are_cleaned', $p->rows['SyncRun'][$run['id']]['counts']);
 
     // ------------------------------------------------------------------------------------------------ confirmation
@@ -163,9 +169,17 @@ namespace {
     line('confirm.preview_while_applying', attempt(fn() => $svc->requestPreview($admin, 'good.run-1', 'full')));
 
     [$p, $svc, $admin] = world();
-    $pv = previewed($p, $svc, $admin);
-    $p->rows['SyncRun']['done1'] = ['id' => 'done1', 'name' => 'x', 'kind' => 'apply', 'status' => 'completed', 'watermarkOut' => '2026-12-01 00:00:00', 'finishedAt' => '2026-12-01 00:00:01'];
+    $pv = previewed($p, $svc, $admin, 2, 'incremental');
+    $p->rows['SyncRun']['done1'] = ['id' => 'done1', 'name' => 'x', 'kind' => 'apply', 'status' => 'completed', 'sourceId' => 'SRC-A', 'watermarkOut' => '2026-12-01 00:00:00', 'finishedAt' => '2026-12-01 00:00:01', 'snapshotAt' => '2026-11-01 00:00:00'];
     line('confirm.checkpoint_moved', [attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST)), status($p, $pv['id'])]);
+    [$p, $svc, $admin] = world();
+    $pv = previewed($p, $svc, $admin, 2, 'full');
+    $p->rows['SyncRun']['done1'] = ['id' => 'done1', 'name' => 'x', 'kind' => 'apply', 'status' => 'completed', 'sourceId' => 'SRC-A', 'watermarkOut' => '2026-12-01 00:00:00', 'finishedAt' => '2026-12-01 00:00:01', 'snapshotAt' => '2026-11-01 00:00:00'];
+    line('confirm.full_comparison_not_bound_to_the_checkpoint', attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST)['status']));
+    [$p, $svc, $admin] = world();
+    $pv = previewed($p, $svc, $admin, 2, 'full');
+    $p->rows['SyncRun']['done2'] = ['id' => 'done2', 'name' => 'x', 'kind' => 'apply', 'status' => 'completed', 'sourceId' => 'SRC-A', 'watermarkOut' => '2026-12-01 00:00:00', 'finishedAt' => '2026-12-01 00:00:01', 'snapshotAt' => '2026-11-15 00:00:00'];
+    line('confirm.older_extract_refused', [attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST)), status($p, $pv['id'])]);
 
     // ------------------------------------------------------------------------------------------------ claiming
     [$p, $svc, $admin] = world();
@@ -198,7 +212,7 @@ namespace {
     $good = update('a1', SF_A, ['name' => 'New name'], ['name' => 'Old name']);
     line('item.update', attempt(fn() => $svc->applyItem($id, 'p1', $good)));
     $stamp = json_decode($p->rows['Account']['a1']['sfSyncBase'], true);
-    line('item.update_stamp', [$p->rows['Account']['a1']['name'], $stamp['run'] === $id, $stamp['mapping'], $stamp['f']]);
+    line('item.update_stamp', [$p->rows['Account']['a1']['name'], $stamp['run'] === $id, $stamp['mapping'], $stamp['s'], $stamp['f']]);
     line('item.update_again_is_not_counted_twice', attempt(fn() => $svc->applyItem($id, 'p1', $good)));
     line('item.create', attempt(fn() => $svc->applyItem($id, 'p1', create('001DDDDDDDDDDDDDDD', ['name' => 'Fresh', 'sfOwnerId' => '005X', 'website' => 'https://w.example.test']))));
     line('item.create_again_is_not_counted_twice', attempt(fn() => $svc->applyItem($id, 'p1', create('001DDDDDDDDDDDDDDD', ['name' => 'Fresh']))));
@@ -223,7 +237,7 @@ namespace {
         $items($svc, $ap['id']);
         $done = $svc->finish($ap['id'], 'p1', $result + ['watermarkOut' => '2026-12-02 03:04:05']);
 
-        return [$done['status'], $done['errorCode'], $done['watermarkOut'], kinds($p, $ap['id']), $svc->checkpoint()];
+        return [$done['status'], $done['errorCode'], $done['watermarkOut'], kinds($p, $ap['id']), $svc->checkpoint('SRC-A')];
     };
     $two = fn($svc, $id) => [$svc->applyItem($id, 'p1', create('001DDDDDDDDDDDDDDD')), $svc->applyItem($id, 'p1', create('001EEEEEEEEEEEEEEE'))];
     line('finish.everything_applied', $finishCase(2, $two));
@@ -247,17 +261,78 @@ namespace {
 
     // ------------------------------------------------------------------------------------------------ checkpoint
     [$p, $svc, $admin] = world();
-    line('checkpoint.none_yet', json_encode($svc->checkpoint()));
+    line('checkpoint.none_yet', json_encode($svc->checkpoint('SRC-A')));
     $ap = applying($p, $svc, $admin, 1);
     $svc->applyItem($ap['id'], 'p1', create('001DDDDDDDDDDDDDDD'));
     $svc->finish($ap['id'], 'p1', ['watermarkOut' => '2026-12-02 03:04:05', 'held' => ['x' => 1]]);
-    line('checkpoint.partial_does_not_move_it', json_encode($svc->checkpoint()));
+    line('checkpoint.partial_does_not_move_it', json_encode($svc->checkpoint('SRC-A')));
     $ap = applying($p, $svc, $admin, 1);
     $svc->applyItem($ap['id'], 'p1', create('001EEEEEEEEEEEEEEE'));
     $svc->finish($ap['id'], 'p1', ['watermarkOut' => '2026-12-03 03:04:05']);
-    line('checkpoint.completed_moves_it', json_encode($svc->checkpoint()));
+    line('checkpoint.completed_moves_it', json_encode($svc->checkpoint('SRC-A')));
     $next = $svc->requestPreview($admin, 'good.run-1', 'incremental');
     line('checkpoint.preview_starts_from_it', $next['watermarkIn']);
+    $svc->cancel($admin, $next['id']);
+    line('checkpoint.another_source_has_its_own', json_encode($svc->checkpoint('SRC-B')));
+    $other = $svc->requestPreview($admin, 'other.run-1', 'incremental');
+    line('checkpoint.another_source_starts_empty', [$other['sourceId'], $other['watermarkIn']]);
+    $svc->cancel($admin, $other['id']);
+    line('checkpoint.unidentified_source_has_none', json_encode($svc->checkpoint(null)));
+
+    // ------------------------------------------------------------------------------------------------ sources
+    [$p, $svc, $admin] = world();
+    line('source.unidentified_incremental_refused', attempt(fn() => $svc->requestPreview($admin, 'plain.run-1', 'incremental')));
+    $plain = $svc->requestPreview($admin, 'plain.run-1', 'full');
+    line('source.unidentified_full_allowed', [$plain['status'], $plain['sourceId'], $plain['watermarkIn']]);
+    $svc->cancel($admin, $plain['id']);
+    $p->rows['SyncRun']['done9'] = ['id' => 'done9', 'name' => 'x', 'kind' => 'apply', 'status' => 'completed', 'sourceId' => 'SRC-A', 'watermarkOut' => '2026-12-01 00:00:00', 'finishedAt' => '2026-12-01 00:00:01', 'snapshotAt' => '2026-11-15 00:00:00'];
+    line('source.older_extract_refused', attempt(fn() => $svc->requestPreview($admin, 'old.run-1', 'full')));
+    line('source.older_extract_of_another_source_is_not_affected', attempt(fn() => $svc->requestPreview($admin, 'other.run-1', 'full')['sourceId']));
+    [$p, $svc, $admin] = world();
+    $run = $svc->requestPreview($admin, 'good.run-1', 'full');
+    $svc->claim($admin, 'p1');
+    line('source.preview_from_another_source_refused', attempt(fn() => $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => [], 'sourceId' => 'SRC-B'])));
+    line('source.preview_without_identity_refused', attempt(fn() => $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => []])));
+
+    // ------------------------------------------------------------------------------------------------ conflicts
+    [$p, $svc, $admin] = world();
+    $pv = previewed($p, $svc, $admin, 2);
+    line('conflict.listed_without_values', [$pv['conflicts'][0]['key'], $pv['conflicts'][0]['fields'], array_keys($pv['conflicts'][0])]);
+    line('conflict.unlisted_record_refused', attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST, ['Account:001ZZZZZZZZZZZZZZZ' => 'keep'])));
+    line('conflict.bad_choice_refused', attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST, ['Account:' . SF_A => 'overwrite'])));
+    line('conflict.all_is_not_a_choice', attempt(fn() => $svc->confirm($admin, $pv['id'], DIGEST, ['all' => 'use'])));
+    line('conflict.refusals_changed_nothing', [status($p, $pv['id']), count(array_filter($p->rows['SyncRun'], fn($r) => $r['kind'] === 'apply'))]);
+    $ap = $svc->confirm($admin, $pv['id'], DIGEST, ['Account:' . SF_A => 'use']);
+    line('conflict.confirmed_with_use', [$ap['resolutions'], $ap['counts']['planned'], $ap['counts']['resolved_use'], $ap['counts']['resolved_keep']]);
+    line('conflict.audit_counts_the_choices', array_values(array_filter(array_map(fn($a) => $a['kind'] === 'syncConfirmed' ? $a['detail'] : null, $p->rows['BusinessAudit'] ?? []))));
+    $svc->claim($admin, 'p1');
+    $p->seed('Account', 'a1', ['sfId' => SF_A, 'name' => 'Local edit', 'website' => 'https://local.example.test', 'identityStatus' => 'active', 'sfSyncBase' => json_encode(['v' => 1, 'mapping' => 2, 'run' => 'r0', 's' => 'SRC-A', 'f' => ['name' => '0000000000000000']])]);
+    $use = ['entity' => 'Account', 'op' => 'update', 'sfId' => SF_A, 'id' => 'a1', 'set' => ['name' => 'From Salesforce'], 'expect' => ['name' => 'Local edit'], 'base' => ['name' => 'fedcba9876543210'], 'mapping' => 2, 'resolution' => 'use'];
+    line('conflict.use_is_refused_if_the_record_changed_again', attempt(fn() => $svc->applyItem($ap['id'], 'p1', array_replace($use, ['expect' => ['name' => 'Something else']]))));
+    line('conflict.keep_is_not_what_was_confirmed', attempt(fn() => $svc->applyItem($ap['id'], 'p1', array_replace($use, ['resolution' => 'keep', 'set' => [], 'op' => 'rebase']))));
+    line('conflict.use_writes_only_what_was_confirmed', attempt(fn() => $svc->applyItem($ap['id'], 'p1', $use)));
+    $stamp = json_decode($p->rows['Account']['a1']['sfSyncBase'], true);
+    line('conflict.use_result', [$p->rows['Account']['a1']['name'], $p->rows['Account']['a1']['website'], $stamp['s'], $stamp['f']['name']]);
+    $other = array_replace($use, ['sfId' => SF_B, 'id' => 'r1']);
+    line('conflict.unconfirmed_record_refused', attempt(fn() => $svc->applyItem($ap['id'], 'p1', $other)));
+    line('conflict.a_create_cannot_carry_a_resolution', attempt(fn() => $svc->applyItem($ap['id'], 'p1', array_replace(create('001FFFFFFFFFFFFFFF'), ['resolution' => 'use']))));
+    line('conflict.finish_with_the_other_planned_items_missing_is_partial', $svc->finish($ap['id'], 'p1', ['watermarkOut' => '2026-12-02 00:00:00'])['status']);
+
+    [$p, $svc, $admin] = world();
+    $pv = previewed($p, $svc, $admin, 0);
+    $ap = $svc->confirm($admin, $pv['id'], DIGEST, ['Account:' . SF_A => 'keep']);
+    $svc->claim($admin, 'p1');
+    $p->seed('Account', 'a1', ['sfId' => SF_A, 'name' => 'Local edit', 'identityStatus' => 'active', 'sfSyncBase' => json_encode(['v' => 1, 'mapping' => 2, 'run' => 'r0', 's' => 'SRC-A', 'f' => ['name' => '0000000000000000', 'website' => '1111111111111111']])]);
+    $keep = ['entity' => 'Account', 'op' => 'rebase', 'sfId' => SF_A, 'id' => 'a1', 'set' => [], 'expect' => ['name' => 'Local edit'], 'base' => ['name' => 'fedcba9876543210'], 'mapping' => 2, 'resolution' => 'keep'];
+    line('conflict.keep_changes_only_the_baseline', attempt(fn() => $svc->applyItem($ap['id'], 'p1', $keep)));
+    $stamp = json_decode($p->rows['Account']['a1']['sfSyncBase'], true);
+    line('conflict.keep_result', [$p->rows['Account']['a1']['name'], $stamp['f']['name'], $stamp['f']['website']]);
+    line('conflict.keep_run_completes', [$svc->finish($ap['id'], 'p1', ['watermarkOut' => '2026-12-02 00:00:00'])['status']]);
+
+    [$p, $svc, $admin] = world();
+    $pv = previewed($p, $svc, $admin, 1);
+    $ap = $svc->confirm($admin, $pv['id'], DIGEST);
+    line('conflict.holding_is_the_default', [$ap['resolutions'], $ap['counts']['planned']]);
 
     // ------------------------------------------------------------------------------------------------ interruption
     [$p, $svc, $admin] = world();
@@ -271,7 +346,7 @@ namespace {
     line('interrupt.silent_run_is_interrupted', [status($p, $ap['id']), kinds($p, $ap['id']), $p->rows['SyncRun'][$ap['id']]['errorCode']]);
     line('interrupt.late_finish_refused', attempt(fn() => $svc->finish($ap['id'], 'p1', [])));
     line('interrupt.late_item_refused', attempt(fn() => $svc->applyItem($ap['id'], 'p1', create('001EEEEEEEEEEEEEEE'))));
-    line('interrupt.never_completed', [json_encode($svc->checkpoint()), $p->rows['SyncRun'][$ap['id']]['watermarkOut'] ?? null]);
+    line('interrupt.never_completed', [json_encode($svc->checkpoint('SRC-A')), $p->rows['SyncRun'][$ap['id']]['watermarkOut'] ?? null]);
     line('interrupt.next_preview_allowed', attempt(fn() => $svc->requestPreview($admin, 'good.run-1', 'full')['status']));
 
     // ------------------------------------------------------------------------------------------------ cancel

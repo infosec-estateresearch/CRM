@@ -1,0 +1,70 @@
+# ERm Salesforce Sync worker (CRM-SYNC-001), dev only. scripts/prepare_sync_worker.sh renders this file (filling in @STACK@, the
+# deployed copy of this repository, and @APP_IP@, the address the dev application listens on; nothing else is edited) to a path
+# the operator names; the operator then enables it with systemctl (docs/SYNC.md). Nothing in the repository installs it.
+#
+# What it is: a program that, for as long as it runs, asks the CRM whether an administrator has requested a Salesforce Sync
+# preview or confirmed an apply, and does that one thing. It starts nothing itself and extracts nothing: with nothing
+# requested it only asks again after a pause (that is polling for a request, not a schedule of syncs). It reads sealed
+# SYNTHETIC snapshots only and never contacts Salesforce or Microsoft.
+#
+# What it may touch is listed below and nothing else: its own work directory, read access to the snapshots, the program,
+# its key file, and one network address (the dev application). No privileges, no devices, no other users' files.
+[Unit]
+Description=ERm Salesforce Sync worker (dev, synthetic snapshots only)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=crm-sync
+Group=crm-sync
+ExecStart=@STACK@/scripts/sync.sh worker
+Restart=always
+RestartSec=30
+UMask=0077
+WorkingDirectory=/
+
+# Files: an allow-list. Everything under /srv is hidden except what is bound back in, and the rest of the system is read-only.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=@STACK@ /srv/CRM/runtime/dev/sync-snapshots /srv/CRM/runtime/dev/sync-worker.env
+BindPaths=/srv/CRM/runtime/dev/sync
+InaccessiblePaths=/root /home /run/docker.sock /var/run/docker.sock
+
+# Network: IPv4 to the dev application's address only.
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=@APP_IP@
+
+# Privileges and the kernel.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+# Bounds.
+MemoryMax=768M
+TasksMax=64
+LimitNOFILE=256
+
+[Install]
+WantedBy=multi-user.target
