@@ -2007,11 +2007,14 @@ def j11_lists_group_column_and_filter(c):
 
 # --- J12 Salesforce Sync (CRM-SYNC-001) -----------------------------------------------------------------------------
 # The administrator-only page under Admin: start a preview from a sealed synthetic source, review counts and reasons,
-# confirm, read the result and the history. The host processor (scripts/sync.sh process --once) is run by hand in a loop
-# for the duration of the journey; this journey never starts it and never touches Salesforce. A standard user is turned
-# away. The synthetic source named brsync-selftest.run-1 is prepared before the run (see docs/SYNC.md).
+# confirm, read the result and the history, and decide a conflict record by record. The background worker service
+# (crm-sync-worker) does the host-side work; nobody runs a command during the journey, and the journey never starts the
+# worker and never touches Salesforce. A standard user is turned away. The two synthetic sources named
+# brsync-selftest.run-1 and brsyncb-selftest.run-1 (one source identity, the second a later extract in which the one
+# firm's name differs) are prepared and staged to the service user before the run (see docs/SYNC.md).
 
-SYNC_SOURCE_PREFIX = "brsync"
+SYNC_SOURCE = "brsync-selftest.run-1"
+SYNC_SOURCE_LATER = "brsyncb-selftest.run-1"
 SYNC_STEP_MS = 90000
 
 
@@ -2022,16 +2025,15 @@ def sync_page(c):
     return c.page
 
 
-def sync_source(c, p):
+def sync_source(c, p, name=SYNC_SOURCE):
     values = p.locator("[data-name=source] option").evaluate_all("els => els.map(e => e.value)")
-    chosen = [v for v in values if v.startswith(SYNC_SOURCE_PREFIX)]
-    if not chosen:
+    if name not in values:
         raise RuntimeError("prerequisite missing: the synthetic source for the journey is not published")
-    return chosen[0]
+    return name
 
 
-def sync_start(c, p, mode):
-    p.select_option("[data-name=source]", sync_source(c, p))
+def sync_start(c, p, mode, name=SYNC_SOURCE):
+    p.select_option("[data-name=source]", sync_source(c, p, name))
     p.select_option("[data-name=mode]", mode)
     p.click("button[data-action=startPreview]")
 
@@ -2140,6 +2142,55 @@ def j12_second_preview_is_empty(c):
     return "performed", "SyncRun", None, None
 
 
+def j12_conflict_review(c):
+    """A firm edited here and changed in Salesforce is held; the administrator decides it on the page, for that record only."""
+    p = sync_page(c)
+    if p is None:
+        return "not offered", "SyncRun", None, None
+    firms = c.admin.call("GET", "Account", params={"maxSize": 1, "orderBy": "createdAt", "order": "desc", "where[0][type]": "startsWith",
+                                                  "where[0][attribute]": "name", "where[0][value]": "Browser Sync Firm 1"})["list"]
+    if len(firms) != 1:
+        raise RuntimeError("prerequisite missing: the applied sync did not leave a 'Browser Sync Firm 1'")
+    firm = firms[0]
+    ours = firm["name"] + " ours"
+    c.admin.call("PUT", f"Account/{firm['id']}", data={"name": ours})
+    sync_wait(c, p, "button[data-action=startPreview]:not([disabled])")
+    sync_start(c, p, "full", SYNC_SOURCE_LATER)
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    rows = sync_rows(p, "runPanel")
+    if rows.get("Conflict") != "1":
+        raise RuntimeError(f"the preview does not hold the conflicting firm back: {rows}")
+    if p.locator("[data-name=conflictTable] tbody tr").count() != 1:
+        raise RuntimeError("the conflict is not listed for review")
+    listed = p.inner_text("[data-name=conflictPanel]")
+    for needle in ("Open the firm", "Name"):
+        if needle not in listed:
+            raise RuntimeError(f"the conflict list does not say '{needle}'")
+    page_text = p.inner_text("[data-name=salesforceSync]")
+    if firm["name"] in page_text or "example.test" in page_text:
+        raise RuntimeError("the conflict list shows record values, not field names")
+    held = c.admin.call("GET", f"Account/{firm['id']}")["name"]
+    if held != ours:
+        raise RuntimeError("the conflicting firm was changed before anything was chosen")
+    p.select_option("[data-name=conflictTable] [data-name=choice]", "use")
+    p.click("button[data-action=confirmApply]")
+    p.locator(".modal:visible [data-name=confirm]").first.click(timeout=STEP_MS)
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Completed")
+    run = sync_runs(c)[0]
+    if run["status"] != "completed" or (run["counts"] or {}).get("resolved_use") != 1:
+        raise RuntimeError(f"the chosen resolution was not applied as one 'use': {run['status']} {run['counts']}")
+    after = c.admin.call("GET", f"Account/{firm['id']}")["name"]
+    if after == ours or "ours" in after:
+        raise RuntimeError("the firm still has the CRM's value after 'use Salesforce's values'")
+    sync_start(c, p, "full", SYNC_SOURCE_LATER)
+    sync_wait(c, p, "[data-name=runPanel] h4", "Preview ready for review")
+    again = sync_rows(p, "runPanel")
+    if int(again.get("Planned", "0")) != 0 or again.get("Conflict") not in (None, "0") or p.locator("[data-name=conflictPanel]").count():
+        raise RuntimeError(f"the decided conflict comes back: {again}")
+    p.click("[data-name=runPanel] button[data-action=cancelRun]")
+    sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Cancelled")
+    return "performed", "SyncRun", None, None
+
 
 JOURNEY_STEPS = {
     "J1": {"create-firm": j1_create_firm, "create-branch": j1_create_branch,
@@ -2185,5 +2236,6 @@ JOURNEY_STEPS = {
             "add-many-to-group": j11_add_many_to_group,
             "lists-group-column-and-filter": j11_lists_group_column_and_filter},
     "J12": {"entry-and-page": j12_entry_and_page, "preview-and-cancel": j12_preview_and_cancel,
-            "review-confirm-apply": j12_review_confirm_apply, "second-preview-is-empty": j12_second_preview_is_empty},
+            "review-confirm-apply": j12_review_confirm_apply, "second-preview-is-empty": j12_second_preview_is_empty,
+            "conflict-review": j12_conflict_review},
 }
