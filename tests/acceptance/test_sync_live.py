@@ -127,6 +127,8 @@ def snapshot(accounts, contacts):
     parent = os.path.join(SNAPS, "syt" + token() + "-selftest")
     BUILT.append(parent)
     fx.write_snapshot(parent, dict(fx.org(), Account=accounts, Contact=contacts))
+    rc, out = process()                                  # the processor publishes what it can offer (nothing is pending)
+    assert rc == 0, out
     return os.path.basename(parent) + ".run-1"
 
 
@@ -162,6 +164,11 @@ class Base(unittest.TestCase):
         for run in state()["runs"]:
             if run["status"] in ("requested", "previewed", "confirmed"):
                 ADMIN.call("POST", "SalesforceSync/cancel", data={"runId": run["id"]})
+        for run in state()["runs"]:                       # a run an earlier failed test left claimed: end it as its processor
+            if run["status"] == "applying":
+                PROC.finish(run["id"], INSTANCE, {"errorCode": "test_cleanup"})
+            elif run["status"] == "running":
+                PROC.preview_result(run["id"], INSTANCE, {"errorCode": "test_cleanup"})
         self.assertEqual([r["status"] for r in state()["runs"] if r["status"] in ("running", "applying")], [])
         self.tok = token()
 
@@ -242,7 +249,7 @@ class TestS2Cycle(Base):
         self.assertEqual(kinds, sorted(["syncPreviewRequested", "syncPreviewReady", "syncConfirmed", "syncApplyStarted", "syncRunCompleted"]))
         self.assertEqual(applied["watermarkOut"], "2026-11-20 10:00:00")
         again = self.previewed(source)
-        self.assertEqual((again["counts"]["planned"], again["counts"]["unchanged"]), (0, 3))
+        self.assertEqual((again["counts"]["planned"], again["counts"]["unchanged"]), (0, 5))
 
     def test_a_second_apply_of_nothing_changes_nothing(self):
         a = sfid("001")
@@ -324,11 +331,11 @@ class TestS5GuardedWrite(Base):
     def test_expectations_ownership_and_repeats(self):
         a = [sfid("001") for _ in range(3)]
         t = self.tok
-        self.cycle([acct(a[0], f"syt-{t} A0"), acct(a[1], f"syt-{t} A1")], [])
+        self.cycle([acct(a[0], f"syt-{t} A0"), acct(a[1], f"syt-{t} A1"), acct(a[2], f"syt-{t} A2")], [])
         rec = [find("Account", sf) for sf in a[:2]]
         new = sfid("001")
         run = self.claimed_apply([acct(a[0], f"syt-{t} A0 v2", stamp="2026-11-27T10:00:00.000+0000"), acct(a[1], f"syt-{t} A1", stamp="2026-11-27T10:00:00.000+0000"),
-                                  acct(new, f"syt-{t} Fresh", stamp="2026-11-27T10:00:00.000+0000")])
+                                  acct(a[2], f"syt-{t} A2", stamp="2026-11-27T10:00:00.000+0000"), acct(new, f"syt-{t} Fresh", stamp="2026-11-27T10:00:00.000+0000")])
         base = {"name": field_hash(a[0], "name", f"syt-{t} A0 v2")}
 
         def item(**kw):
@@ -349,8 +356,10 @@ class TestS5GuardedWrite(Base):
         self.assertEqual(find("Account", a[0])["name"], f"syt-{t} A0 v2")
         self.assertEqual(item()[1]["result"], "already")                                              # a lost reply, sent again
         self.assertEqual(item(sfId=a[1], id=rec[1]["id"], set={"name": "y"}, expect={"name": f"syt-{t} A1"})[1]["result"], "applied")
-        self.assertEqual(PROC.item(run["id"], INSTANCE, {"entity": "Account", "op": "create", "sfId": a[1], "set": {"name": "dup"},
+        self.assertEqual(PROC.item(run["id"], INSTANCE, {"entity": "Account", "op": "create", "sfId": a[2], "set": {"name": "dup"},
                                                          "base": {}, "mapping": 2})[1]["reason"], "record_appeared")
+        self.assertEqual(PROC.item(run["id"], INSTANCE, {"entity": "Account", "op": "create", "sfId": a[1], "set": {"name": "dup"},
+                                                         "base": {}, "mapping": 2})[1]["result"], "already", "this run wrote it")
         self.assertEqual(PROC.item(run["id"], INSTANCE, {"entity": "Account", "op": "create", "sfId": new, "set": {"name": f"syt-{t} Fresh", "sfOwnerId": "u1"},
                                                          "base": {}, "mapping": 2})[1]["result"], "applied")
         self.assertEqual(PROC.item(run["id"], "someone-else", {"entity": "Account"})[0], 409)

@@ -434,10 +434,22 @@ class SyncService
         return $run;
     }
 
+    /** @param list<string> $statuses */
+    private function endedBy(Entity $run, string $instance, array $statuses): bool
+    {
+        return (string) $run->get('claimedBy') === $instance && in_array($run->get('status'), $statuses, true);
+    }
+
     /** @param array<string, mixed> $result @return array<string, mixed> */
     public function previewResult(string $runId, string $instance, array $result): array
     {
         return $this->exclusively(function () use ($runId, $instance, $result): array {
+            $current = $this->run($runId, true);
+
+            if ($this->endedBy($current, $instance, ['previewed', 'failed'])) {
+                return $this->describe($current);     // the same result sent again (a reply was lost)
+            }
+
             $run = $this->owned($runId, $instance, ['running']);
             $failed = (string) ($result['errorCode'] ?? '');
 
@@ -494,6 +506,12 @@ class SyncService
     public function finish(string $runId, string $instance, array $result): array
     {
         return $this->exclusively(function () use ($runId, $instance, $result): array {
+            $current = $this->run($runId, true);
+
+            if ($this->endedBy($current, $instance, ['completed', 'partial', 'failed'])) {
+                return $this->describe($current);     // the same finish asked again (a reply was lost)
+            }
+
             $run = $this->owned($runId, $instance, ['applying']);
             $counts = $this->decode($run->get('counts'));
             $tally = $this->decode($run->get('tally'));
