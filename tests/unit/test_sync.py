@@ -182,7 +182,7 @@ class TestSyncPhpMutations(unittest.TestCase):
 class TestShape(unittest.TestCase):
     def test_the_audit_kinds_are_the_three_and_the_nine(self):
         kinds = load(RES, "metadata", "entityDefs", "BusinessAudit.json")["fields"]["kind"]["options"]
-        self.assertEqual(kinds, ["exportCompleted", "enquiryDeleted", "enquiryRestored"] + KINDS)
+        self.assertEqual(kinds, ["exportCompleted", "enquiryDeleted", "enquiryRestored"] + KINDS + ["emailFiled", "emailFilingRefused"])  # CRM-OUTLOOK-001 adds the last two
         labels = load(RES, "i18n", "en_US", "BusinessAudit.json")["options"]["kind"]
         self.assertEqual(set(labels), set(kinds))
 

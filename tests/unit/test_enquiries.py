@@ -227,7 +227,7 @@ class TestRepository(unittest.TestCase):
                 self.assertIn(name[:-5], {"Account", "Contact", "User", "Opportunity",
                                           "ServiceType", "Call", "Meeting", "Task",
                                           "Email", "IdentityAudit", "SecurityEvent", "BusinessAudit", "FirmGroup",  # CRM-005; CRM-IDINT-001; CRM-ACC-001C; CRM-AUDIT; CRM-FG-001
-                                          "SyncRun", "SyncSource", "SalesforceSync",  # CRM-SYNC-001 (SalesforceSync: the Admin screen's client definition only)
+                                          "SyncRun", "SyncSource", "SalesforceSync", "EmailFiling",  # CRM-SYNC-001 (SalesforceSync: the Admin screen's client definition only)
                                           "Preferences"},  # CRM-ACC-001A item 15 (default only)
                               f"{kind}/{name}")
 

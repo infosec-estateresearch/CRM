@@ -350,7 +350,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(tmp) if n.startswith("crm-browser-")], [])
         manifest = json.loads(pathlib.Path(out, "manifest.json").read_text())
         self.assertEqual(manifest["commit"], "uncommitted")
-        self.assertEqual(manifest["journeys"], ["J1", "J10", "J11", "J12", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
+        self.assertEqual(manifest["journeys"], ["J1", "J10", "J11", "J12", "J13", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         self.assertEqual(len(manifest["steps"]), 2 * sum(len(j["steps"]) for j in core.load_expectations(KINDS)["journeys"].values()))
         self.assertNotIn("manifest.json", manifest["files"])
 
@@ -374,7 +374,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(rc, 3)
 
     def test_unknown_journey_is_refused_before_docker(self):
-        for extra in (["--journey", "J13"],):
+        for extra in (["--journey", "J14"],):
             fake = FakeDocker()
             rc, _o, _t = self.go(fake, extra)
             self.assertEqual(rc, 2)
@@ -505,7 +505,7 @@ class DownloadDeclarationTests(unittest.TestCase):
 class JourneyDataTests(unittest.TestCase):
     def test_every_journey_is_declared_for_both_kinds_and_implemented(self):
         doc = core.load_expectations(KINDS)
-        self.assertEqual(sorted(doc["journeys"]), ["J1", "J10", "J11", "J12", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
+        self.assertEqual(sorted(doc["journeys"]), ["J1", "J10", "J11", "J12", "J13", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"])
         for jid, journey in doc["journeys"].items():
             for st in journey["steps"]:
                 self.assertEqual(sorted(st["expect"]), sorted(KINDS))
