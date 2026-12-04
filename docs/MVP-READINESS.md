@@ -9,7 +9,7 @@ or production, or run against real client, Salesforce or Microsoft 365 data.**
 1. **Development-complete for the MVP business workflow:** firms and groups, contacts, enquiries and activities, email filing, manual Salesforce Sync, two user types with sign-in security, audit and structured events. The Product Owner can exercise all of it ([PO-WALKTHROUGH.md](PO-WALKTHROUGH.md)).
 2. **Beta-ready: NO.** Beta needs the stack accepted and merged, a verified release bundle, and the open assurance in section 5 closed or knowingly waived (section 4).
 3. **Cutover-ready: NO,** and further away than beta: a real migration rehearsal on a real extract, UAT sign-off, production environment, restore proof, support and training are all outside this build.
-4. **One blocker for the walkthrough itself:** the Product Owner has no account yet (section 7).
+4. **The walkthrough is available:** the Product Owner's two accounts exist and the LAN route works (section 7).
 
 ## 2. What is in the integration
 
@@ -72,7 +72,8 @@ Evidence is on `crm-dev` with synthetic data. "Live" means the real application,
 * production assurance; any run against a real Salesforce extract (none has been made);
 * a host reboot of DOCKER1 with the sync worker enabled (enabled at boot, never exercised);
 * contact group filter (deferred); orphan-group behaviour;
-* Outlook: the **Microsoft-side prerequisites are all outstanding** (section 6).
+* Outlook: the **Microsoft-side prerequisites are all outstanding** (section 6);
+* DOCKER1 NAT exemption for crm-dev (section 7) is not reboot-durable and the overlapping Docker network remains.
 
 ## 6. Known limits and decisions that belong to the Architect / Product Owner
 
@@ -84,11 +85,15 @@ Evidence is on `crm-dev` with synthetic data. "Live" means the real application,
 6. **The dev system carries thousands of automated-test records** among the demo data (the PO is told to search "Demo"); a clean rebuild before any rehearsal is a separate decision.
 7. **The dev application is reached over HTTP on a LAN address;** no public HTTPS address exists for it.
 
-## 7. Access for the Product Owner: the one blocker
+## 7. Access for the Product Owner (resolved 2026-12-04)
 
-The walkthrough needs a **named account for the Product Owner on `crm-dev`** (standard user; administrator if the administrator parts are wanted). Creating it means issuing a **temporary password on a shared environment**, which this delivery has not been given authority to do, and the Product Owner's network path to `crm-dev` (a LAN address on DOCKER1, HTTP) is not confirmed. Everything else is ready: demo data is seeded, guide and `.eml` files are in the repository.
+Authorised by the Product Owner/Architect on 2026-12-04: two named accounts on `crm-dev`, `po-admin` (administrator) and `po-user` (standard user, role ER User), each with its own generated temporary password (held in a root-only 0600 file on DOCKER1, handed over privately, to be deleted afterwards). Neither is enrolled: first sign-in forces an authenticator and a new password (docs/ACCESS.md, section 4). Both are synthetic-data, development-only accounts and are removed or deactivated by the same route as any dev user.
 
-**Needed from the Architect:** authority to create the Product Owner's account(s) on `crm-dev` (name, role, delivery of the temporary password out of band) and confirmation of how they will reach it.
+**Network.** `CRM_ALLOWED_SOURCES` is unchanged (`192.168.55.0/24 192.168.11.0/24`). The Product Owner's workstation (192.168.11.77) was getting 403 because DOCKER1 masqueraded every 192.168.11.x client as the Docker bridge gateway `172.16.10.1`: another Docker network on DOCKER1 (`br-7137b9c82764`, `192.168.0.0/20`) overlaps the management LAN, and its masquerade rule fired on the way into `crm-net`. Apache therefore never saw the real address. The deploy checks deliberately refuse to allow `172.16.10.1` (it is inside `crm-net`), and doing so would also have admitted every 192.168.0.0/20 source, so the allow-list was **not** widened. Instead one additive NAT exemption was inserted ahead of that masquerade rule, scoped to this flow only:
+
+`iptables -t nat -I POSTROUTING 1 -s 192.168.11.0/24 -d 172.16.10.3/32 -p tcp --dport 80 -j ACCEPT` (comment "CRM-dev: keep real source for authorised mgmt LAN ...")
+
+Effect: sources in 192.168.11.0/24 now reach Apache with their real address and pass the unchanged allow-list; every other source is still refused (checked: a masqueraded source gets 403). **Not persistent:** after a DOCKER1 reboot the rule is gone and 192.168.11.x clients get 403 again (fails closed). The `crm-dev` container address `172.16.10.3` is fixed by the compose network, and the rule must be re-applied (or made durable by the Architect/Helm) if the container address changes. Durable fix options, not taken: renumber the overlapping Docker network, or persist this rule with the host's firewall tooling. HAProxy, HTTPS and routing were not touched.
 
 ## 8. What was created or touched (dev only)
 

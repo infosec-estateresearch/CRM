@@ -8,9 +8,9 @@ environments. Please report anything that differs from "you should see".
 
 | | |
 |---|---|
-| Where | the `crm-dev` application on DOCKER1 (the address is given with your account) |
-| Your account | a named standard-user account (and, if you want the administrator parts, a named administrator account). **Not created yet — see "Access" in the readiness package: creating an account with a temporary password on a shared environment needs separate authority.** |
-| First sign-in | temporary password, then you enrol an authenticator app and choose your own password (CRM-ACC-001C). |
+| Where | **http://192.168.55.10:8180** (plain HTTP on the LAN; reachable from the two authorised networks, 192.168.55.0/24 and 192.168.11.0/24, and nowhere else) |
+| Your accounts | `po-admin` (Administrator) and `po-user` (Standard User). Each has its own temporary password, handed over privately. |
+| First sign-in | Sign in with the temporary password. A dialog says the account must set up its second factor and change its password: **Proceed**, enter the temporary password, enable the authenticator, scan the QR code with an authenticator app, enter the 6-digit code; then user menu > your name > **Change Password** (at least 14 characters). Until both are done the account can do nothing else. From then on every sign-in asks for the password and the code. Lost authenticator or password: tell Rogue (recovery needs the host, CRM-ACC-001C). |
 | Data | search **Demo** in any list. The dev system also holds thousands of automated-test records (named `acc-…`, `fg-test-…`, `syt-…`, "Browser …"); ignore them. They exist because the dev system is where the tests run. |
 | Reset | the demo records are created by `scripts/seed_walkthrough.py` (idempotent). A clean dev rebuild before any cutover rehearsal is a separate decision. |
 
