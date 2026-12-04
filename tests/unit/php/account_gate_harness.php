@@ -84,6 +84,16 @@ namespace {
             return $this->hold;
         }
 
+        public function deferred(): bool
+        {
+            return false;
+        }
+
+        public function securityRoutesOpen(): bool
+        {
+            return $this->hold;
+        }
+
         public function isClear(User $user): bool
         {
             // As the real state: clear only while the second-factor settings hold.

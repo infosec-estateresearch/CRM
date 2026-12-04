@@ -61,19 +61,11 @@ Evidence is on `crm-dev` with synthetic data. "Live" means the real application,
 | Integrations | Outlook add-in optional for beta | Decision on Outlook add-in (needs the Microsoft prerequisites below) before cutover if staff rely on it |
 | People | UAT testers | Training, support model, decommission plan |
 
-**What is needed to *reach* beta, in order:** (1) the Architect accepts the stack; (2) the PRs are merged to `main` in order, #114's base question resolved (it is based on `forge/CRM-ACC-001A`, not `main`); (3) a release bundle is built and verified; (4) beta deployment authority and the PO's TLS/hostname/source addresses (BETA.md); (5) the real-extractor handoff (SYNC-MIGRATION-SCOPE.md) and a first real extract under the migration-data rules; (6) section 5 decisions.
+**What is needed to *reach* beta, in order:** (1) the Architect accepts the stack; (2) the single integration proposal (one cumulative commit on `main`, replacing the stack; the stack's base question no longer applies) is merged; (3) a release bundle is built and verified; (4) beta deployment authority and the PO's TLS/hostname/source addresses (BETA.md); (5) the real-extractor handoff (SYNC-MIGRATION-SCOPE.md) and a first real extract under the migration-data rules; (6) section 5 decisions.
 
-## 5. Open release assurance (carried forward, none closed by this package)
+## 5. Open release assurance
 
-* log bounds under load; audit/event reconciliation over time;
-* restore proof (backups are taken at every deploy and exist, but a restore into a clean environment has not been rehearsed for this head);
-* full live identity-matrix rerun on the final head; seeded-stack run, including the FirmGroup no-legacy check;
-* independent privilege review, now including the sync worker (`crm-sync`, `er-sync`, the systemd unit) and the email-filing route;
-* production assurance; any run against a real Salesforce extract (none has been made);
-* a host reboot of DOCKER1 with the sync worker enabled (enabled at boot, never exercised);
-* contact group filter (deferred); orphan-group behaviour;
-* Outlook: the **Microsoft-side prerequisites are all outstanding** (section 6);
-* DOCKER1 NAT exemption for crm-dev (section 7) is not reboot-durable and the overlapping Docker network remains.
+Kept in one place: [RELEASE-ASSURANCE-CHECKLIST.md](RELEASE-ASSURANCE-CHECKLIST.md) (closed items with their evidence, open items with what closes each, proposed beta and cutover gates, walkthrough items, waivers). None is closed by this package.
 
 ## 6. Known limits and decisions that belong to the Architect / Product Owner
 

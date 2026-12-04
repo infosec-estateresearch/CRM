@@ -263,6 +263,17 @@ apply_release_settings() {
     done <<< "$rows"
 }
 
+# 6c. The development-only second-factor deferral (scripts/second_factor_deferral.sh) must never be on in beta:
+# set it to false and read it back, so a copied or restored configuration cannot carry it.
+clear_second_factor_deferral() {
+    local got
+    compose exec -T -u www-data -w /var/www/html crm-app php bin/command config:set crmSecondFactorDeferred false --type=bool </dev/null \
+        || die "config:set crmSecondFactorDeferred failed"
+    got=$(compose exec -T -u www-data -w /var/www/html crm-app php -r \
+        "$(stored_setting_php crmSecondFactorDeferred)" </dev/null)
+    [ "$got" = false ] || die "crmSecondFactorDeferred read back as '$got', not false"
+}
+
 # run_beta_safe <release dir>: the read-only suite in-process; it must run all
 # its tests (a skip counts as a failure).
 run_beta_safe() {
@@ -420,6 +431,7 @@ main() {
     start_stack "$dest"
     configure_site "$dest"                                   # 6
     apply_release_settings "$dest"                           # 6b
+    clear_second_factor_deferral                             # 6c
     provision_and_accept "$dest" "$upgrade"                  # 7
     report=$(write_report "$dest" "$copy" "$upgrade")        # 8
     echo "deployed $short to crm-beta ($DEPLOY_MODE mode); report: $report"
