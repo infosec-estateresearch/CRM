@@ -56,7 +56,7 @@ class IdentityRelation extends RDBRelation
         } catch (Throwable $e) {
             IdentityGuard::resetRequestState();
 
-            throw $e;
+            throw IdentityGuard::refusalFor($e);
         }
     }
 }

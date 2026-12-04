@@ -2,5 +2,9 @@
     "adminRecovery": {
         "className": "Espo\\Custom\\Classes\\ConsoleCommands\\AdminRecovery",
         "listed": true
+    },
+    "identityAnomalies": {
+        "className": "Espo\\Custom\\Classes\\ConsoleCommands\\IdentityAnomalies",
+        "listed": true
     }
 }
