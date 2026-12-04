@@ -13,7 +13,16 @@
             "options": [
                 "exportCompleted",
                 "enquiryDeleted",
-                "enquiryRestored"
+                "enquiryRestored",
+                "syncPreviewRequested",
+                "syncPreviewReady",
+                "syncConfirmed",
+                "syncApplyStarted",
+                "syncRunCompleted",
+                "syncRunPartial",
+                "syncRunFailed",
+                "syncRunInterrupted",
+                "syncCancelled"
             ],
             "isSorted": false
         },

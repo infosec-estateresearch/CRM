@@ -35,6 +35,15 @@ class EventLine
         'exportCompleted' => ['export', 'completed'],
         'enquiryDeleted' => ['enquiry', 'deleted'],
         'enquiryRestored' => ['enquiry', 'restored'],
+        'syncPreviewRequested' => ['sync', 'preview_requested'],
+        'syncPreviewReady' => ['sync', 'preview_ready'],
+        'syncConfirmed' => ['sync', 'confirmed'],
+        'syncApplyStarted' => ['sync', 'apply_started'],
+        'syncRunCompleted' => ['sync', 'completed'],
+        'syncRunPartial' => ['sync', 'partial'],
+        'syncRunFailed' => ['sync', 'failed'],
+        'syncRunInterrupted' => ['sync', 'interrupted'],
+        'syncCancelled' => ['sync', 'cancelled'],
     ];
 
     /** Characters allowed in an event-name segment; anything else becomes an underscore. */

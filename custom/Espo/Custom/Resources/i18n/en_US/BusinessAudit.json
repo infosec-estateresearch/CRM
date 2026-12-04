@@ -24,7 +24,16 @@
         "kind": {
             "exportCompleted": "Export",
             "enquiryDeleted": "Enquiry deleted",
-            "enquiryRestored": "Enquiry restored"
+            "enquiryRestored": "Enquiry restored",
+            "syncPreviewRequested": "Sync preview requested",
+            "syncPreviewReady": "Sync preview ready",
+            "syncConfirmed": "Sync apply confirmed",
+            "syncApplyStarted": "Sync apply started",
+            "syncRunCompleted": "Sync completed",
+            "syncRunPartial": "Sync partly applied",
+            "syncRunFailed": "Sync failed",
+            "syncRunInterrupted": "Sync interrupted",
+            "syncCancelled": "Sync cancelled"
         }
     }
 }

@@ -1,0 +1,78 @@
+{
+    "fields": {
+        "name": {
+            "type": "varchar",
+            "maxLength": 120,
+            "readOnly": true
+        },
+        "kind": {
+            "type": "enum",
+            "options": [
+                "synthetic"
+            ],
+            "readOnly": true,
+            "isSorted": false
+        },
+        "eligible": {
+            "type": "bool",
+            "readOnly": true
+        },
+        "reason": {
+            "type": "varchar",
+            "maxLength": 120,
+            "readOnly": true
+        },
+        "digest": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "counts": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 4000
+        },
+        "seenAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "modifiedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdBy": {
+            "type": "link",
+            "readOnly": true
+        },
+        "modifiedBy": {
+            "type": "link",
+            "readOnly": true
+        }
+    },
+    "links": {
+        "createdBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "modifiedBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        }
+    },
+    "collection": {
+        "orderBy": "name",
+        "order": "asc"
+    },
+    "indexes": {
+        "name": {
+            "type": "unique",
+            "columns": [
+                "name"
+            ]
+        }
+    }
+}

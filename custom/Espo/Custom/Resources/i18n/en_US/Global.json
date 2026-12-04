@@ -3,12 +3,16 @@
         "Opportunity": "Enquiry",
         "ServiceType": "Service Type",
         "IdentityAudit": "Identity Audit",
-        "FirmGroup": "Firm Group"
+        "FirmGroup": "Firm Group",
+        "SyncRun": "Sync run",
+        "SyncSource": "Sync source"
     },
     "scopeNamesPlural": {
         "Opportunity": "Enquiries",
         "ServiceType": "Service Types",
         "IdentityAudit": "Identity Audit",
-        "FirmGroup": "Firm Groups"
+        "FirmGroup": "Firm Groups",
+        "SyncRun": "Sync runs",
+        "SyncSource": "Sync sources"
     }
 }

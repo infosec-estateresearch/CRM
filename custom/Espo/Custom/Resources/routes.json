@@ -25,5 +25,15 @@
         "method": "post",
         "actionClassName": "Espo\\Custom\\Classes\\Security\\Api\\RouteDisabled",
         "noAuth": true
+    },
+    {
+        "route": "/SalesforceSync/:action",
+        "method": "get",
+        "actionClassName": "Espo\\Custom\\Classes\\Sync\\Api\\SyncRoute"
+    },
+    {
+        "route": "/SalesforceSync/:action",
+        "method": "post",
+        "actionClassName": "Espo\\Custom\\Classes\\Sync\\Api\\SyncRoute"
     }
 ]

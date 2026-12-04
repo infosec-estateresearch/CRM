@@ -1,0 +1,192 @@
+{
+    "fields": {
+        "name": {
+            "type": "varchar",
+            "maxLength": 150,
+            "readOnly": true
+        },
+        "kind": {
+            "type": "enum",
+            "options": [
+                "preview",
+                "apply"
+            ],
+            "readOnly": true,
+            "isSorted": false
+        },
+        "status": {
+            "type": "enum",
+            "readOnly": true,
+            "isSorted": false,
+            "options": [
+                "requested",
+                "running",
+                "previewed",
+                "used",
+                "stale",
+                "confirmed",
+                "applying",
+                "completed",
+                "partial",
+                "failed",
+                "cancelled",
+                "interrupted"
+            ]
+        },
+        "mode": {
+            "type": "enum",
+            "options": [
+                "incremental",
+                "full"
+            ],
+            "readOnly": true,
+            "isSorted": false
+        },
+        "sourceName": {
+            "type": "varchar",
+            "maxLength": 120,
+            "readOnly": true
+        },
+        "previewRunId": {
+            "type": "varchar",
+            "maxLength": 24,
+            "readOnly": true
+        },
+        "snapshotDigest": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "previewDigest": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "mappingVersion": {
+            "type": "int",
+            "readOnly": true
+        },
+        "ownershipVersion": {
+            "type": "int",
+            "readOnly": true
+        },
+        "watermarkIn": {
+            "type": "varchar",
+            "maxLength": 32,
+            "readOnly": true
+        },
+        "watermarkOut": {
+            "type": "varchar",
+            "maxLength": 32,
+            "readOnly": true
+        },
+        "counts": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 4000
+        },
+        "reasons": {
+            "type": "text",
+            "readOnly": true,
+            "maxLength": 4000
+        },
+        "errorCode": {
+            "type": "varchar",
+            "maxLength": 60,
+            "readOnly": true
+        },
+        "claimedBy": {
+            "type": "varchar",
+            "maxLength": 64,
+            "readOnly": true
+        },
+        "requestedById": {
+            "type": "varchar",
+            "maxLength": 24,
+            "readOnly": true
+        },
+        "requestedByName": {
+            "type": "varchar",
+            "maxLength": 255,
+            "readOnly": true
+        },
+        "requestedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "confirmedById": {
+            "type": "varchar",
+            "maxLength": 24,
+            "readOnly": true
+        },
+        "confirmedByName": {
+            "type": "varchar",
+            "maxLength": 255,
+            "readOnly": true
+        },
+        "confirmedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "startedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "finishedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "heartbeatAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "modifiedAt": {
+            "type": "datetime",
+            "readOnly": true
+        },
+        "createdBy": {
+            "type": "link",
+            "readOnly": true
+        },
+        "modifiedBy": {
+            "type": "link",
+            "readOnly": true
+        }
+    },
+    "links": {
+        "createdBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        },
+        "modifiedBy": {
+            "type": "belongsTo",
+            "entity": "User"
+        }
+    },
+    "collection": {
+        "orderBy": "createdAt",
+        "order": "desc",
+        "textFilterFields": [
+            "name",
+            "sourceName"
+        ]
+    },
+    "indexes": {
+        "status": {
+            "columns": [
+                "status",
+                "deleted"
+            ]
+        },
+        "kindStatus": {
+            "columns": [
+                "kind",
+                "status"
+            ]
+        }
+    }
+}

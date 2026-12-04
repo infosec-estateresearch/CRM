@@ -1,0 +1,70 @@
+{
+    "version": 1,
+    "notes": "Which side owns each field once a record exists. 'salesforce': a Salesforce change is applied when the CRM still holds what was last imported; a field changed on both sides is held as a conflict. 'createOnly': set when the record is made, never changed by a sync. Everything not listed is ERm-owned and never written: the FirmID, the group and its membership, the identity status, the successor, teams, enquiries and all activities. Phone numbers are written when a record is made only (phones are not synced yet).",
+    "entities": {
+        "Account": {
+            "salesforce": [
+                "name",
+                "website",
+                "description",
+                "type",
+                "industry",
+                "learningPlatformAccess",
+                "billingAddressStreet",
+                "billingAddressCity",
+                "billingAddressState",
+                "billingAddressPostalCode",
+                "billingAddressCountry",
+                "shippingAddressStreet",
+                "shippingAddressCity",
+                "shippingAddressState",
+                "shippingAddressPostalCode",
+                "shippingAddressCountry"
+            ],
+            "createOnly": [
+                "sfOwnerId",
+                "sfCreatedAt",
+                "assignedUserId",
+                "parentId",
+                "phoneNumber"
+            ],
+            "ermOwned": [
+                "firmGroupId",
+                "identityStatus",
+                "successorId",
+                "parentId",
+                "assignedUserId",
+                "teamsIds"
+            ]
+        },
+        "Contact": {
+            "salesforce": [
+                "firstName",
+                "lastName",
+                "title",
+                "emailAddress",
+                "salutationName",
+                "addressStreet",
+                "addressCity",
+                "addressState",
+                "addressPostalCode",
+                "addressCountry"
+            ],
+            "createOnly": [
+                "sfOwnerId",
+                "sfCreatedAt",
+                "assignedUserId",
+                "accountId",
+                "phoneNumberData"
+            ],
+            "ermOwned": [
+                "accountId",
+                "accountsIds",
+                "identityStatus",
+                "successorId",
+                "assignedUserId",
+                "teamsIds"
+            ]
+        }
+    }
+}
