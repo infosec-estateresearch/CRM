@@ -25,7 +25,7 @@ class IdentityRepository extends Database
         } catch (Throwable $e) {
             IdentityGuard::resetRequestState();
 
-            throw $e;
+            throw IdentityGuard::refusalFor($e);
         }
     }
 

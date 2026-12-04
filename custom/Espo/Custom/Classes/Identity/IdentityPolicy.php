@@ -180,6 +180,47 @@ final class IdentityPolicy
     /** Save option only server code sets, so no API caller can create an audit record. */
     public const AUDIT_WRITE_OPTION = 'identityAuditWrite';
 
+    /** The relationships between a contact and a firm: a firm link and the primary firm. */
+    public const CONTACT_FIRM_RELATIONSHIPS = [self::REL_CONTACT_FIRM_LINK, self::REL_PRIMARY_FIRM];
+
+    /** CRM-IDINT-002: a retired or superseded firm takes no new contact (its existing links are history). */
+    public static function isInactiveStatus(mixed $status): bool
+    {
+        return in_array((string) $status, [self::STATUS_RETIRED, self::STATUS_SUPERSEDED], true);
+    }
+
+    /**
+     * The identifiers in $new that are not in $existing, in order and without repeats: the links a change adds.
+     *
+     * @param list<string> $existing
+     * @param list<string> $new
+     * @return list<string>
+     */
+    public static function addedIds(array $existing, array $new): array
+    {
+        $out = [];
+
+        foreach ($new as $id) {
+            $id = (string) $id;
+
+            if ($id !== '' && !in_array($id, $existing, true) && !in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * CRM-IDINT-002: whether making $parentId the head office of $selfId would loop: $selfId is its own head
+     * office, or the head-office chain above $parentId reaches $selfId or runs into a loop already there.
+     * $next maps a firm identifier to its head office identifier or null.
+     */
+    public static function parentLoop(string $selfId, ?string $parentId, callable $next): bool
+    {
+        return self::successorLoop($selfId, $parentId, $next);
+    }
+
     public static function isEmpty(mixed $value): bool
     {
         return $value === null || $value === '';

@@ -13,6 +13,7 @@
     "fields": {
         "name": "Group name",
         "description": "Description",
+        "permanenceNote": "Please note",
         "identityStatus": "Status",
         "successor": "Successor group",
         "predecessors": "Predecessor groups",

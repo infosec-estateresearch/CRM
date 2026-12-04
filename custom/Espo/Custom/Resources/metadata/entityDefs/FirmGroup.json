@@ -11,6 +11,16 @@
             "type": "text",
             "audited": true
         },
+        "permanenceNote": {
+            "type": "text",
+            "readOnly": true,
+            "notStorable": true,
+            "default": "A saved group is permanent: a group can be retired but never deleted. A group saved from this window stays even if you then cancel the window it was opened from.",
+            "layoutAvailabilityList": [
+                "detailSmall"
+            ],
+            "audited": false
+        },
         "identityStatus": {
             "type": "enum",
             "options": [
