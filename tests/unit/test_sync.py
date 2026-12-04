@@ -270,6 +270,7 @@ class TestPage(unittest.TestCase):
     def test_only_an_administrator_is_shown_the_page(self):
         js = read(self.CONTROLLER)
         self.assertIn("user.isAdmin() && !user.isPortal()", js)
+        self.assertRegex(js, r"checkAccessGlobal: function \(\) \{\s+return administrator\(this.getUser\(\)\);")
         self.assertEqual(load(RES, "metadata", "clientDefs", "SalesforceSync.json"), {"controller": "custom:controllers/salesforce-sync"})
 
     def test_every_value_is_drawn_as_text_never_as_markup(self):

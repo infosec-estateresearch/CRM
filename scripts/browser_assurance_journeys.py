@@ -2104,8 +2104,7 @@ def j12_review_confirm_apply(c):
     if "Browser Sync Firm" in page_text or "example.test" in page_text:
         raise RuntimeError("the preview shows record content, not counts")
     p.click("button[data-action=confirmApply]")
-    ux_modals(c, 1)
-    ux_modal(c).locator("button[data-action=confirm]").click(timeout=STEP_MS)
+    p.locator(".modal:visible [data-name=confirm]").first.click(timeout=STEP_MS)
     sync_wait(c, p, "[data-name=historyTable] tbody tr:first-child td:nth-child(3)", "Completed")
     run = sync_runs(c)[0]
     if run["status"] != "completed" or run["kind"] != "apply" or (run["tally"] or {}).get("created", 0) < 1:
