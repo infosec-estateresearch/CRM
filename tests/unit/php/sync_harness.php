@@ -152,7 +152,7 @@ namespace {
     [$p, $svc, $admin] = world();
     $run = $svc->requestPreview($admin, 'good.run-1', 'full');
     $svc->claim($admin, 'p1');
-    $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => ['planned' => 99999999999, 'x y' => 1, 'ok' => 3, 'neg' => -1, 'big' => 2000000000], 'reasons' => ['conflict' => 1], 'sourceId' => 'SRC-A']);
+    $svc->previewResult($run['id'], 'p1', ['snapshotAt' => '2026-11-01T00:00:00Z', 'previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => ['planned' => 99999999999, 'x y' => 1, 'ok' => 3, 'neg' => -1, 'big' => 2000000000], 'reasons' => ['conflict' => 1], 'sourceId' => 'SRC-A']);
     line('preview.counts_are_cleaned', $p->rows['SyncRun'][$run['id']]['counts']);
 
     // ------------------------------------------------------------------------------------------------ confirmation
@@ -291,8 +291,19 @@ namespace {
     [$p, $svc, $admin] = world();
     $run = $svc->requestPreview($admin, 'good.run-1', 'full');
     $svc->claim($admin, 'p1');
-    line('source.preview_from_another_source_refused', attempt(fn() => $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => [], 'sourceId' => 'SRC-B'])));
-    line('source.preview_without_identity_refused', attempt(fn() => $svc->previewResult($run['id'], 'p1', ['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => []])));
+    $outcome = function (array $extra) {
+        [$p, $svc, $admin] = world();
+        $run = $svc->requestPreview($admin, 'good.run-1', 'full');
+        $svc->claim($admin, 'p1');
+        $done = $svc->previewResult($run['id'], 'p1', array_merge(['previewDigest' => DIGEST, 'snapshotDigest' => SNAP, 'counts' => [],
+            'sourceId' => 'SRC-A', 'snapshotAt' => '2026-11-01T00:00:00Z'], $extra));
+
+        return [$done['status'], $done['errorCode'], implode(',', array_map(fn($a) => $a['kind'], array_values($p->rows['BusinessAudit'] ?? [])))];
+    };
+    line('source.preview_from_another_source_fails_the_run', $outcome(['sourceId' => 'SRC-B']));
+    line('source.preview_without_identity_fails_the_run', $outcome(['sourceId' => null]));
+    line('source.an_older_extract_under_the_same_name_fails_the_run', $outcome(['snapshotAt' => '2026-10-01T00:00:00Z']));
+    line('source.the_requested_extract_is_accepted', $outcome([]));
 
     // ------------------------------------------------------------------------------------------------ conflicts
     [$p, $svc, $admin] = world();

@@ -1,5 +1,6 @@
 # ERm Salesforce Sync worker (CRM-SYNC-001), dev only. scripts/prepare_sync_worker.sh renders this file (filling in @STACK@, the
-# deployed copy of this repository, and @APP_IP@, the address the dev application listens on; nothing else is edited) to a path
+# deployed copy of this repository, @APP_IP@, the address the dev application listens on, and @BRIDGE_NET@, the subnet of the dev
+# stack's Docker network; nothing else is edited) to a path
 # the operator names; the operator then enables it with systemctl (docs/SYNC.md). Nothing in the repository installs it.
 #
 # What it is: a program that, for as long as it runs, asks the CRM whether an administrator has requested a Salesforce Sync
@@ -34,12 +35,13 @@ BindReadOnlyPaths=@STACK@ /srv/CRM/runtime/dev/sync-snapshots /srv/CRM/runtime/d
 BindPaths=/srv/CRM/runtime/dev/sync
 InaccessiblePaths=/root /home /run/docker.sock /var/run/docker.sock
 
-# Network: IPv4, and only the dev application's address plus the private range Docker's bridge networks use (the application is
-# published through them, so replies come from there). No other LAN host, no loopback, nothing public.
+# Network: IPv4, and only the dev application's address plus the subnet of the dev stack's own Docker network (the application is
+# published through it, so replies come from there; @BRIDGE_NET@ is that one subnet, given to prepare_sync_worker.sh). No other
+# LAN host, no other Docker network (beta and migration are not reachable), no loopback, nothing public.
 RestrictAddressFamilies=AF_INET
 IPAddressDeny=any
 IPAddressAllow=@APP_IP@
-IPAddressAllow=172.16.0.0/12
+IPAddressAllow=@BRIDGE_NET@
 
 # Privileges and the kernel.
 NoNewPrivileges=yes

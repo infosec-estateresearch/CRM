@@ -2,10 +2,11 @@
 # Prepare the host for the Salesforce Sync worker (CRM-SYNC-001), dev only. Run as root from the DEPLOYED copy of the
 # repository. Nothing here installs or starts a service: the operator does that by hand (docs/SYNC.md), as for every other unit.
 #
-#   scripts/prepare_sync_worker.sh prepare --unit-out <path> [--key-file <file>.er-sync.env]
+#   scripts/prepare_sync_worker.sh prepare --unit-out <path> --bridge-net <cidr> [--key-file <file>.er-sync.env]
 #       creates the service user crm-sync (no login, no home), sets the ownership and modes of the work and snapshot
 #       directories, writes the worker's key file from the er-sync key file that provision_access.py wrote (first time, or to
-#       rotate the key), and renders the unit to <path> (a new file; an existing path is refused)
+#       rotate the key), and renders the unit to <path> (a new file; an existing path is refused). <cidr> is the subnet of the
+#       dev stack's own Docker network (the operator reads it from Docker; it must be a private /16../24 range)
 #   scripts/prepare_sync_worker.sh stage <snapshot-parent>
 #       gives the worker ownership of a sealed synthetic <name>-selftest directory that is already under the snapshot
 #       directory, so that the loader's own seal check (owned by the running user, 0700/0400) accepts it for the worker
@@ -25,7 +26,7 @@ die() {
 }
 
 [ "$EUID" -eq 0 ] || die "must be run as root"
-[ "$#" -ge 1 ] || die "usage: prepare --unit-out PATH [--key-file F] | stage DIR"
+[ "$#" -ge 1 ] || die "usage: prepare --unit-out PATH --bridge-net CIDR [--key-file F] | stage DIR"
 cmd=$1
 shift
 
@@ -42,14 +43,17 @@ case "$cmd" in
     prepare)
         unit_out=
         key_file=
+        bridge_net=
         while [ "$#" -gt 0 ]; do
             case "$1" in
                 --unit-out) [ "$#" -ge 2 ] || die "--unit-out needs a path"; unit_out=$2; shift 2 ;;
                 --key-file) [ "$#" -ge 2 ] || die "--key-file needs a path"; key_file=$2; shift 2 ;;
+                --bridge-net) [ "$#" -ge 2 ] || die "--bridge-net needs a subnet"; bridge_net=$2; shift 2 ;;
                 *) die "unknown argument" ;;
             esac
         done
         [ -n "$unit_out" ] || die "--unit-out is required"
+        [[ "$bridge_net" =~ ^(10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9]{1,3}\.0/(1[6-9]|2[0-4])$ ]] || die "--bridge-net must be a private subnet such as the dev stack's Docker network (x.y.z.0/16..24)"
         [ ! -e "$unit_out" ] && [ ! -L "$unit_out" ] || die "the unit path already exists: remove it first"
         [ -d "$(dirname "$unit_out")" ] || die "the unit's directory does not exist"
         [ ! -e "$HERE/.git" ] || die "run this from the deployed copy under /srv/CRM/deploy, not from a working clone"
@@ -85,7 +89,7 @@ case "$cmd" in
         [ -f "$envfile" ] || die "no key file yet: run again with --key-file <file>.er-sync.env"
         chown "$USER_NAME:$USER_NAME" "$envfile"
         chmod 0600 "$envfile"
-        sed -e "s|@STACK@|$HERE|g" -e "s|@APP_IP@|$app_ip|g" "$template" > "$unit_out"
+        sed -e "s|@STACK@|$HERE|g" -e "s|@APP_IP@|$app_ip|g" -e "s|@BRIDGE_NET@|$bridge_net|g" "$template" > "$unit_out"
         chmod 0644 "$unit_out"
         echo "prepared: user $USER_NAME, directories, key file and the unit at $unit_out (nothing is enabled or started)"
         ;;
@@ -99,5 +103,5 @@ case "$cmd" in
         chown -R "$USER_NAME:$USER_NAME" -- "$dir"
         echo "staged: $(basename "$dir") is now owned by $USER_NAME (the worker offers it only if the loader's own gate accepts it)"
         ;;
-    *) die "usage: prepare --unit-out PATH [--key-file F] | stage DIR" ;;
+    *) die "usage: prepare --unit-out PATH --bridge-net CIDR [--key-file F] | stage DIR" ;;
 esac

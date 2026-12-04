@@ -100,8 +100,11 @@ class TestSyncPhp(unittest.TestCase):
         self.assertEqual(self.result["source.unidentified_incremental_refused"], "BadRequest")
         self.assertEqual(self.val("source.unidentified_full_allowed"), ["requested", None, None])
         self.assertEqual(self.result["source.older_extract_refused"], "Conflict")
-        self.assertEqual(self.result["source.preview_from_another_source_refused"], "Conflict")
-        self.assertEqual(self.result["source.preview_without_identity_refused"], "Conflict")
+        for name in ("preview_from_another_source_fails_the_run", "preview_without_identity_fails_the_run", "an_older_extract_under_the_same_name_fails_the_run"):
+            status, error, audited = self.val("source." + name)
+            self.assertEqual((status, error), ("failed", "source_changed"), name)
+            self.assertIn("syncRunFailed", audited, name)
+        self.assertEqual(self.val("source.the_requested_extract_is_accepted")[:2], ["previewed", None])
         self.assertEqual(self.val("confirm.older_extract_refused"), ["Conflict", "previewed"])
         self.assertEqual(self.val("item.update_stamp")[3], "SRC-A", "every written record is stamped with its source")
 
@@ -147,7 +150,8 @@ MUTATIONS = {
     "an older extract can be requested": (SERVICE, "if ($last && $snapshotAt !== null && $last->get('snapshotAt') && (string) $snapshotAt < (string) $last->get('snapshotAt')) {", "if (false) {"),
     "an older extract can be confirmed": (SERVICE, "if ($last && $preview->get('snapshotAt') && $last->get('snapshotAt') && (string) $preview->get('snapshotAt') < (string) $last->get('snapshotAt')) {", "if (false) {"),
     "an unidentified source can be compared incrementally": (SERVICE, "if ($mode === 'incremental' && $sourceId === null) {", "if (false) {"),
-    "the source of a preview is not checked": (SERVICE, "if (($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')) {", "if (false) {"),
+    "the source of a preview is not checked": (SERVICE, "($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')", "false"),
+    "the extract time of a preview is not checked": (SERVICE, "|| ($this->cleanStamp($result['snapshotAt'] ?? null) ?? '') !== (string) ($run->get('snapshotAt') ?? '')", ""),
     "the stamp forgets its source": (SERVICE, "'s' => $source, 'f' => $out", "'s' => null, 'f' => $out"),
     "any record can be named in a choice": (SERVICE, "!in_array($key, $keys, true) ||", "false ||"),
     "a choice need not be Keep or Use": (SERVICE, "!in_array($choice, ['keep', 'use'], true)", "false"),

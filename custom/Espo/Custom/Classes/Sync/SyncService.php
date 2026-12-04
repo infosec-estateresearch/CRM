@@ -69,6 +69,8 @@ class SyncService
     public const MODES = ['incremental', 'full'];
     public const PROCESSOR_USER = 'er-sync';
     public const CONFLICT_LIMIT = 40;
+    public const SOURCE_LIMIT = 200;
+    public const SOURCE_SHOWN_DAYS = 3;
 
     /** Seconds without a report after which a running run is interrupted; and the processor is taken as stopped. */
     public const SILENCE_SECONDS = 600;
@@ -263,7 +265,14 @@ class SyncService
         $this->exclusively(fn() => $this->interruptSilent());
         $sources = [];
 
+        $recent = gmdate('Y-m-d H:i:s', time() - self::SOURCE_SHOWN_DAYS * 86400);
+
         foreach ($this->entityManager->getRDBRepository(self::SOURCE)->order('name')->find() as $source) {
+            // A source the worker stopped listing days ago is history, not a choice: it is left out of the page's list.
+            if (!$source->get('eligible') && (string) $source->get('seenAt') < $recent) {
+                continue;
+            }
+
             $id = $source->get('sourceId') ?: null;
             $sources[] = ['name' => $source->get('name'), 'kind' => $source->get('kind'), 'eligible' => (bool) $source->get('eligible'),
                 'reason' => $source->get('reason'), 'digest' => $source->get('digest'), 'counts' => $this->decode($source->get('counts')),
@@ -442,7 +451,7 @@ class SyncService
         $this->exclusively(function () use ($sources): void {
             $seen = [];
 
-            foreach (array_slice($sources, 0, 50) as $item) {
+            foreach (array_slice($sources, 0, self::SOURCE_LIMIT) as $item) {
                 $name = is_array($item) ? (string) ($item['name'] ?? '') : '';
 
                 if (!preg_match('/^[A-Za-z0-9._-]{1,120}$/', $name)) {
@@ -549,6 +558,22 @@ class SyncService
             $run = $this->owned($runId, $instance, ['running']);
             $failed = (string) ($result['errorCode'] ?? '');
 
+            $digest = (string) ($result['previewDigest'] ?? '');
+            $snapshot = (string) ($result['snapshotDigest'] ?? '');
+
+            if ($failed === '' && (!preg_match('/^[0-9a-f]{64}$/', $digest) || !preg_match('/^[0-9a-f]{64}$/', $snapshot))) {
+                throw new BadRequest('The digests are not valid.');
+            }
+
+            // The extract the worker read must be the one that was requested: the same source identity and the same extract
+            // time. If the source was replaced in between (even by an older extract of the same source) the run ends here.
+            if ($failed === '' && (
+                ($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')
+                || ($this->cleanStamp($result['snapshotAt'] ?? null) ?? '') !== (string) ($run->get('snapshotAt') ?? '')
+            )) {
+                $failed = 'source_changed';
+            }
+
             if ($failed !== '') {
                 $run->set(['status' => 'failed', 'errorCode' => substr($failed, 0, 60), 'finishedAt' => $this->now()]);
                 $this->save($run);
@@ -557,17 +582,6 @@ class SyncService
                     json_encode(['error' => $run->get('errorCode')]) ?: '');
 
                 return $this->describe($run);
-            }
-
-            $digest = (string) ($result['previewDigest'] ?? '');
-            $snapshot = (string) ($result['snapshotDigest'] ?? '');
-
-            if (!preg_match('/^[0-9a-f]{64}$/', $digest) || !preg_match('/^[0-9a-f]{64}$/', $snapshot)) {
-                throw new BadRequest('The digests are not valid.');
-            }
-
-            if (($this->cleanId($result['sourceId'] ?? null) ?? '') !== (string) ($run->get('sourceId') ?? '')) {
-                throw new Conflict('The source of the extract is not the source this preview was requested for.');
             }
 
             $counts = $this->cleanCounts($result['counts'] ?? []);

@@ -34,11 +34,11 @@ It never deletes, never groups, never reparents by name and never writes to Sale
 | Identity | Service user `crm-sync` (system account, no login shell, no home), group `crm-sync`. Not root, no sudo, no groups. |
 | CRM account | API user **`er-sync`**: the existing read-only role *ER Reader* (no create, edit, delete or export), listed in `toolingAccounts.json`, sign-in only from the host. It cannot read or change anything except through the sync routes, which accept only this username and refuse it on every administrator route. It does **not** hold the importer's key. |
 | Key | `/srv/CRM/runtime/dev/sync-worker.env` (owner `crm-sync`, `0600`, exactly `CRM_SYNC_APP_HOST`, `CRM_SYNC_APP_PORT`, `CRM_SYNC_API_KEY`), parsed not sourced; written by `prepare_sync_worker.sh` from the key file `provision_access.py` wrote. Never on a command line, never logged. |
-| Command | One fixed command line: `python3 -I -B …/sync/bin/crm-sync.py worker`. No argument is taken from anywhere; no arbitrary command, shell, or file is ever run. |
+| Command | One fixed command line: `python3 -I -B …/sync/bin/crm-sync.py worker`. No argument is taken from anywhere; no arbitrary command, shell, or file is ever run. (`sync.sh sources` / `process --once` also exist for the service user, but the dev runtime directory is root-only, so they run only inside the unit's view of the filesystem; they cannot be hand-run from a shell.) |
 | Files | Reads the deployed copy of the code and `sync-snapshots` (read-only), writes only `/srv/CRM/runtime/dev/sync` (its plan files, `0600`). `/srv` is otherwise hidden, `/root`, `/home` and the Docker socket are inaccessible, the rest of the system is read-only. |
-| Network | IPv4 only; the unit allows the dev application's own address and Docker's private bridge range and nothing else (no other LAN host, no loopback, nothing public). Salesforce and Microsoft are unreachable by construction. |
+| Network | IPv4 only; the unit allows the dev application's own address and the subnet of the dev stack's own Docker network, and nothing else (no other LAN host, no other Docker network such as beta or migration, no loopback, nothing public). Salesforce and Microsoft are unreachable by construction. |
 | Privileges | `NoNewPrivileges`, empty capability set, no namespaces, no `@privileged` or `@resources` system calls, no writable-executable memory, 768 MB and 64 tasks. |
-| Lifetime | `Restart=always` (30 s pause), `WantedBy=multi-user.target`: **enabled at boot, survives a reboot**. A single worker only (a lock in its work directory). If the CRM keeps refusing it the program exits and the service restarts it after the pause. |
+| Lifetime | `Restart=always` (30 s pause), `WantedBy=multi-user.target`: **enabled at boot** (a reboot of the host has not been exercised). A single worker only (a lock in its work directory). If the CRM keeps refusing it the program exits and the service restarts it after the pause. |
 | Journal | Counts and codes only (`crm-load event=… key=value`); the loader's log helper redacts anything else. The live suite checks the journal holds neither the key nor any record content nor Salesforce identifiers. |
 
 Install (operator, by hand — nothing in the repository installs or starts a unit):
@@ -48,14 +48,16 @@ Install (operator, by hand — nothing in the repository installs or starts a un
 ( export CRM_BASE_URL=http://<CRM_BIND_IP>:8180 CRM_TOOL_USERNAME=er-tooling CRM_TOOL_SECRET_FILE=/root/crm-access/er-tooling.secret
   python3 scripts/provision_access.py dev --key-file /root/crm-access/sync-provision-<UTC>.env )   # writes ...er-sync.env the first time
 # 2. from the DEPLOYED copy (/srv/CRM/deploy/stack-<sha>): the user, directories, key file and the unit file
-scripts/prepare_sync_worker.sh prepare --unit-out /etc/systemd/system/crm-sync-worker.service --key-file /root/crm-access/sync-provision-<UTC>.er-sync.env
+scripts/prepare_sync_worker.sh prepare --unit-out /etc/systemd/system/crm-sync-worker.service \
+    --bridge-net "$(docker network inspect crm-dev_crm-net --format '{{(index .IPAM.Config 0).Subnet}}')" \
+    --key-file /root/crm-access/sync-provision-<UTC>.er-sync.env
 # 3. enable and start it
 systemctl daemon-reload && systemctl enable --now crm-sync-worker
 # a sealed synthetic <name>-selftest placed under .../dev/sync-snapshots is handed to the worker with
 scripts/prepare_sync_worker.sh stage /srv/CRM/runtime/dev/sync-snapshots/<name>-selftest
 ```
 
-After **each deploy** the worker still runs the previous copy until it is re-pointed: remove the old unit file, run step 2 from the new copy (omit `--key-file` to keep the key) and `systemctl restart crm-sync-worker`. Check with `systemctl is-active crm-sync-worker`; the page also warns when the worker has not checked in for 90 seconds.
+After **each deploy** the worker still runs the previous copy until it is re-pointed: stop it, remove the old unit file, run step 2 from the new copy (omit `--key-file` to keep the key; the subnet is that of the dev stack's network, which Docker may change if the stack is recreated) and `systemctl start crm-sync-worker`. Check with `systemctl is-active crm-sync-worker`; the page also warns when the worker has not checked in for 90 seconds.
 
 Stop or remove it: `systemctl disable --now crm-sync-worker && rm /etc/systemd/system/crm-sync-worker.service && systemctl daemon-reload`. Nothing is lost: a request made while it is stopped simply waits and is carried out when it starts again (live-tested); a run whose worker goes silent for 10 minutes becomes *interrupted* — never completed. The service user, its key file and work directory are left in place; delete them by hand to retire the account (and deactivate `er-sync`).
 
@@ -68,7 +70,7 @@ A source identifies itself with **`source_id`** in its sealed manifest (1–64 c
 - The checkpoint and the "last import" baseline belong to that identity: a source with another `source_id` has its own checkpoint and starts empty; a source with **no** `source_id` can only be compared in full and has no checkpoint (the page says so and does not offer incremental).
 - An **older extract** of a source than the one last applied is refused at the request and again at confirmation (regression). The same extract again is allowed (it is a no-op).
 - Every record the sync writes is stamped with the source (`s` in `sfSyncBase`). A record stamped by **another declared source** is held (`source_changed`), never compared. A record stamped before sources had identities carries none and is adopted by the first identified apply (its field hashes still guard it).
-- A preview's result must come back naming the source it was requested for; a mismatch is refused. The checkpoint advances only after a *completed*, reconciled apply (applied equals planned, nothing changed/refused/held, no error).
+- A preview's result must come back naming the source **and the extract time** it was requested for; a mismatch (another source, or an older extract swapped in under the same name) ends the run as *failed* with `source_changed` and is audited. The checkpoint advances only after a *completed*, reconciled apply (applied equals planned, nothing changed/refused/held, no error).
 
 ## Conflict review
 
@@ -101,6 +103,7 @@ Only snapshots named `<name>-selftest.run-N`, listed from `/srv/CRM/runtime/dev/
 ## Scope and known limits (v1)
 
 - Entities: **Account and Contact only**, create-only phone and email, as accepted for the initial scope. The remaining coverage is mapped in `SYNC-MIGRATION-SCOPE.md`.
+- The worker publishes up to 200 source rows (100 snapshots of two runs); the page lists the eligible ones and any seen in the last 3 days. A snapshot that has to be offered must be staged (owned by `crm-sync`).
 - Conflict resolution is per record, keep or use, for up to 40 listed records per preview; there is no bulk "overwrite", no merging of individual fields and no undo from the page.
 - The incremental window is the last completed apply's watermark **for that source**; it relies on the source declaring `source_id`.
 - `Salesforce Sync` is not scheduled, not exposed to any role other than administrator, and cannot be run against beta or production from this code.

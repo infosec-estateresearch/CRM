@@ -160,7 +160,9 @@ def snapshot(accounts, contacts, source_id=None, t_start=None, stage=False):
         return os.path.basename(parent) + ".run-1"
     rc, out = process()                                  # the processor publishes what it can offer (nothing is pending)
     assert rc == 0, out
-    return os.path.basename(parent) + ".run-1"
+    name = os.path.basename(parent) + ".run-1"
+    assert any(r["name"] == name and r["eligible"] for r in state()["sources"]), f"{name} was not offered by the processor: {out}"
+    return name
 
 
 def checkpoint(source_id):
@@ -206,6 +208,10 @@ def confirm(run, resolutions=None, client=None):
 
 
 class Base(unittest.TestCase):
+    def tearDown(self):
+        while BUILT:                                      # a test's snapshots go with it: the source list stays short
+            shutil.rmtree(BUILT.pop(), ignore_errors=True)
+
     def setUp(self):
         for run in state()["runs"]:
             if run["status"] in ("requested", "previewed", "confirmed"):
@@ -267,6 +273,28 @@ class TestS1Authority(Base):
         self.assertEqual(status_of(lambda: ADMIN.call("POST", "SalesforceSync/nothing", data={})), 400)
         status, _ = PROC._call("GET", "state")
         self.assertEqual(status, 403)                   # the processor account has no admin screen either
+
+    def test_no_other_api_account_is_the_processor_not_even_one_with_the_same_role_or_the_importer(self):
+        """er-reader holds the same role as er-sync, and er-import is the importer: the routes still refuse both (by account)."""
+        keys = {}
+        for name in sorted(os.listdir("/root/crm-access")):
+            if name.endswith(".er-reader.env"):
+                keys["er-reader"] = name
+        found = {}
+        for who, path in (("er-reader", "/root/crm-access/" + keys.get("er-reader", "missing")), ("er-import", RUNTIME + "/load.env")):
+            if not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    for label in ("CRM_IMPORT_API_KEY=", "CRM_LOAD_API_KEY="):
+                        if line.startswith(label):
+                            found[who] = line.split("=", 1)[1].strip()
+        self.assertEqual(sorted(found), ["er-import", "er-reader"], "both key files are needed for this check")
+        for who, key in found.items():
+            other = SyncApi(AppTransport(TRANSPORT.host, TRANSPORT.port, key))
+            for action in ("claim", "sources", "previewresult", "item", "finish", "deletedids"):
+                status, _ = other._call("POST", action, {"instance": "processor-1"})
+                self.assertEqual(status, 403, (who, action))
 
 
 class TestS2Cycle(Base):

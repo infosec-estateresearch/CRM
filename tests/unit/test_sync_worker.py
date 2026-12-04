@@ -153,7 +153,7 @@ class TestUnitAndPrepare(unittest.TestCase):
         self.assertEqual(d["AmbientCapabilities"], [""])
         self.assertEqual(d["RestrictAddressFamilies"], ["AF_INET"])
         self.assertEqual(d["IPAddressDeny"], ["any"])
-        self.assertEqual(d["IPAddressAllow"], ["@APP_IP@", "172.16.0.0/12"], "the dev application and Docker's private bridge range only")
+        self.assertEqual(d["IPAddressAllow"], ["@APP_IP@", "@BRIDGE_NET@"], "the dev application and the dev stack's own network only")
         for name in ("ProtectSystem",):
             self.assertEqual(d[name], ["strict"])
         self.assertEqual(d["TemporaryFileSystem"], ["/srv:ro"], "everything under /srv is hidden unless bound back in")
@@ -178,6 +178,7 @@ class TestUnitAndPrepare(unittest.TestCase):
         self.assertIn('[ "$name" = "er-sync" ]', text)
         self.assertNotRegex(text, r'echo[^\n]*\$key|printf[^\n]*\$key[^\n]*>&2|set -x')
         self.assertIn('[ ! -e "$unit_out" ]', text, "an existing unit is never overwritten")
+        self.assertIn("--bridge-net must be a private subnet", text, "the allowed network is validated, not trusted")
 
 
 if __name__ == "__main__":
