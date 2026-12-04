@@ -192,8 +192,7 @@ class SyncService
             $this->save($run);
             $this->auditor($this->actorOf($run))->record(
                 self::KIND_INTERRUPTED, self::RUN, (string) $run->getId(), (string) $run->get('name'), null,
-                'The sync processor stopped reporting; the run is interrupted and was not completed.',
-                $this->actorOf($run)
+                'The sync processor stopped reporting; the run is interrupted and was not completed.'
             );
         }
     }
@@ -201,13 +200,21 @@ class SyncService
     private function actorOf(Entity $run): User
     {
         $id = $run->get('confirmedById') ?: $run->get('requestedById');
-        $user = $id ? $this->entityManager->getEntityById('User', (string) $id) : null;
+        $user = $id ? $this->loadUser((string) $id) : null;
 
         if (!$user instanceof User) {
             throw new Forbidden('The administrator who started this run no longer exists.');
         }
 
         return $user;
+    }
+
+    /** The person who started or confirmed a run (a seam the tests replace). */
+    protected function loadUser(string $id): ?User
+    {
+        $user = $this->entityManager->getEntityById('User', $id);
+
+        return $user instanceof User ? $user : null;
     }
 
     // ---------------------------------------------------------------- administrator actions
@@ -292,8 +299,6 @@ class SyncService
             }
 
             if ((string) $preview->get('watermarkIn') !== (string) $this->checkpoint()) {
-                $preview->set('status', 'stale');
-                $this->save($preview);
                 throw new Conflict('The sync checkpoint moved after this preview. Run a new preview.');
             }
 
@@ -416,7 +421,7 @@ class SyncService
                 // The audit before the first write: if it cannot be stored, the run does not start.
                 $admin = $this->actorOf($run);
                 $this->auditor($admin)->record(self::KIND_APPLY_STARTED, self::RUN, (string) $run->getId(), (string) $run->get('name'),
-                    (int) ($counts['planned'] ?? 0), json_encode(['preview' => $run->get('previewRunId'), 'by' => $instance]) ?: '', $admin);
+                    (int) ($counts['planned'] ?? 0), json_encode(['preview' => $run->get('previewRunId'), 'by' => $instance]) ?: '');
             }
 
             return $this->describe($run);
@@ -458,7 +463,7 @@ class SyncService
                 $this->save($run);
                 $actor = $this->actorOf($run);
                 $this->auditor($actor)->record(self::KIND_FAILED, self::RUN, (string) $run->getId(), (string) $run->get('name'), null,
-                    json_encode(['error' => $run->get('errorCode')]) ?: '', $actor);
+                    json_encode(['error' => $run->get('errorCode')]) ?: '');
 
                 return $this->describe($run);
             }
@@ -480,7 +485,7 @@ class SyncService
             $this->save($run);
             $actor = $this->actorOf($run);
             $this->auditor($actor)->record(self::KIND_PREVIEW_READY, self::RUN, (string) $run->getId(), (string) $run->get('name'),
-                (int) ($counts['planned'] ?? 0), json_encode(['digest' => substr($digest, 0, 16)]) ?: '', $actor);
+                (int) ($counts['planned'] ?? 0), json_encode(['digest' => substr($digest, 0, 16)]) ?: '');
 
             return $this->describe($run);
         });
@@ -530,7 +535,7 @@ class SyncService
             }
 
             if ($error === '' && $outcome !== 'completed') {
-                $error = $applied === $planned || $bad > 0 ? 'items_not_applied' : 'items_missing';
+                $error = $bad > 0 ? 'items_not_applied' : ($applied < $planned ? 'items_missing' : 'items_unplanned');
             }
 
             $watermark = $outcome === 'completed' ? substr((string) ($result['watermarkOut'] ?? ''), 0, 32) : '';
@@ -542,7 +547,7 @@ class SyncService
             $kind = ['completed' => self::KIND_COMPLETED, 'partial' => self::KIND_PARTIAL, 'failed' => self::KIND_FAILED][$outcome];
             $actor = $this->actorOf($run);
             $this->auditor($actor)->record($kind, self::RUN, (string) $run->getId(), (string) $run->get('name'), $applied,
-                substr(json_encode(['planned' => $planned, 'tally' => $tally, 'error' => $error ?: null, 'watermark' => $watermark ?: null]) ?: '', 0, self::TEXT_LIMIT), $actor);
+                substr(json_encode(['planned' => $planned, 'tally' => $tally, 'error' => $error ?: null, 'watermark' => $watermark ?: null]) ?: '', 0, self::TEXT_LIMIT));
 
             return $this->describe($run);
         });
