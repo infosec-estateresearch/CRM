@@ -40,7 +40,7 @@ define('custom:views/reports/index', ['view'], function (Dep) {
         templateContent: '<div class="page-header"><h3>Reports</h3></div><div class="reports" data-name="reports"></div>',
 
         setup: function () {
-            this.options = null;
+            this.menu = null;
             this.current = null;
         },
 
@@ -67,7 +67,7 @@ define('custom:views/reports/index', ['view'], function (Dep) {
 
         build: function (el) {
             var self = this;
-            var o = this.options;
+            var o = this.menu;
             var wrap = $('<div class="row">').appendTo(el);
             var left = $('<div class="col-md-3">').appendTo(wrap);
             var right = $('<div class="col-md-9">').appendTo(wrap);
@@ -90,7 +90,7 @@ define('custom:views/reports/index', ['view'], function (Dep) {
 
         choose: function (id) {
             var self = this;
-            var o = this.options;
+            var o = this.menu;
             var r = o.reports.filter(function (x) { return x.id === id; })[0];
             var p = r.preset;
             var f = this.$form.empty();
