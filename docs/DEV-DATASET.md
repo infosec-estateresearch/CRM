@@ -30,6 +30,7 @@ against any real premises.
 | Contacts | 55 named people with job titles, e-mail and telephone; three are linked to a second firm |
 | Enquiries | 48 across all four stages (9 Enquiry, 12 Quoted, 19 Instructed, 8 Lost), each with firm, contact, service type, quoted fee, owner, close date, category, client reference, deceased's name, case number and key information. Quoted, Instructed and Lost ones were moved through the stages by an API update, so each has stage history |
 | Activities | 86 tasks (most completed, some open and due), 49 calls and 25 meetings (past ones held, planned ones spread across the next fortnight's working days), and 30 e-mail conversations on the enquiries (a message in and a reply, 60 archived e-mails) |
+| Search | list searches match anywhere in a name (the platform's own setting `textFilterUseContainsForVarchar`, off by default, switched on by the loader). Enquiry names begin "Estate of …", so searching by surname would otherwise find nothing |
 | Home page | the system default is now the enquiry pipeline, enquiries by stage, open enquiries, activities and stream, so a user with nothing assigned still sees the business. It is applied only while the default is still the platform's own; a layout anyone has changed is never touched |
 
 Dates are computed from the day of loading: open enquiries close in the future, closed ones in the past, held calls and
@@ -60,6 +61,7 @@ Recorded so the next person does not repeat it.
 - The baseline first omitted the platform's own `system` user. Between about 11:17 and 11:22 on 2026-12-08 the daemon logged "System user is not found" every ten seconds and the login page did not render. The row was copied back from the preserved tables at about 11:22 and the errors stopped. Anyone who tried to sign in in those minutes saw a failure.
 - A second run of the loader created every e-mail again: the platform replaces a message id supplied through the API with its own `dummy:` id, so the "already there" test never matched. The 60 later copies were removed through the API (soft delete, each later twin of an earlier e-mail with the same enquiry, subject and send time); the loader now matches on enquiry and subject, and a test pins it.
 - Telephone numbers were first stored as bare digits and a few reply subjects read "Re: Re:". Both were corrected on the loaded records and in the generator.
+- Searching an enquiry by surname found nothing at first (the platform matches only the start of a name by default, and every enquiry begins "Estate of"); found when walking the guide as a staff user, fixed by the setting above.
 - 'Sync' on the Admin menu now has no source: see "Parked" below.
 
 ## What was kept, and what the Product Owner had made
@@ -67,7 +69,8 @@ Recorded so the next person does not repeat it.
 The Product Owner's accounts `po-admin` and `po-user` were carried over unchanged (same password hash, same flags). Before the
 switch the Product Owner had created no firm, contact, enquiry, task, call, meeting, email, note or preference, and had
 saved no filter; a sweep of every table with a user-reference column found only sign-in rows, action history, sessions and
-security events, all carried over. If the Product Owner creates records, they are in the new database and the loader never
+security events, all carried over. The sweep was repeated after the switch against the preserved tables, covering the
+minutes the Product Owner was signed in before it: still no record, task, call, meeting, email, note or preference. If the Product Owner creates records, they are in the new database and the loader never
 touches them: it only adds what is missing.
 
 ## Preserved and parked, nothing deleted

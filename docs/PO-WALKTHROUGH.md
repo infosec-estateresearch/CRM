@@ -16,8 +16,8 @@ environments. Please report anything that differs from "you should see".
 
 ## 1. Firms and firm groups  (CRM-FG-001, CRM-UX-001)
 
-1. **Accounts** (firms) → search "Pemberton": you should see *Pemberton Legal LLP* and its three branches (Leeds, Manchester, Bristol).
-2. Open *Pemberton Legal LLP*: it belongs to **Pemberton Legal Group**; its **Branches** panel lists the three branches; its **Group members** panel lists the firms in the group.
+1. **Accounts** (firms) → search "Pemberton": you should see *Pemberton Legal LLP* and its three branches (Leeds, Manchester, Bristol). Searches match anywhere in a name.
+2. Open *Pemberton Legal LLP*: it belongs to **Pemberton Legal Group**; its **Group Members** panel (on the Overview tab) lists the firms in the group; its **Branches** panel (under the **Account** tab, with Contacts and Enquiries) lists the three branches.
 3. Open *Ashdown Rowe Solicitors* (independent: no group). Add it to *Pemberton Legal Group* from the group's members panel; then remove it again. A move is audited and cannot be done by editing the firm directly. (*Westbourne Probate Alliance* is a group of independent firms with no head office: groups and branches are separate ideas.)
 4. Try to delete a firm: you should be refused (firms are never deleted).
 5. Try to create a firm whose name already exists: you should be warned about the duplicate.
@@ -30,7 +30,7 @@ environments. Please report anything that differs from "you should see".
 
 ## 3. Enquiries and activities  (CRM-ENQ, CRM-ACT)
 
-1. **Enquiries** → the default list is **Open enquiries**. Search "Carrick" and open *Estate of Trevor Carrick - Beneficiary verification and identity checks*: its firm, contact, service type, quoted fee, owner and close date; its **Stream** shows it moving from Enquiry to Quoted to Instructed; tasks, a call, a meeting and the correspondence are on it (**Activities**, **History**, **Tasks**).
+1. **Enquiries** → the default list shows **open** enquiries (Enquiry and Quoted). Search "Yeomans" and open *Estate of Percy William Yeomans - Beneficiary verification and identity checks* (Quoted): its firm, contact, service type, quoted fee, owner and close date; its **Stream** shows it moving from Enquiry to Quoted; **Tasks**, **Activities** (a planned call or meeting) and **History** (a message in and a reply) are populated. Instructed and Lost enquiries are under the other filters (try *Instructed*, or search "Carrick" with the filter set to *All*).
 2. Create a new enquiry from the firm page. Add a task to it.
 3. Delete the new enquiry (you are asked to confirm; the deletion is audited), then restore it (an administrator restores from **Admin → Audit**).
 
@@ -40,7 +40,7 @@ This is the part of the Outlook workflow that exists today: the CRM side, tried 
 
 1. Open the **File email** tab.
 2. **1. Choose the email**: pick *Client asks about an engagement (from a known contact)* → *Use this sample*.
-3. **2. Choose the enquiry**: type `Carrick` → *Find enquiries* → choose *Estate of Trevor Carrick - Beneficiary verification and identity checks*.
+3. **2. Choose the enquiry**: type `Yeomans` → *Find enquiries* → choose *Estate of Percy William Yeomans - Beneficiary verification and identity checks*.
 4. **3. File it** → *File this email*. You should see **Filed.**
 5. Open the enquiry → **History**: the email is there, read-only. Open *Pemberton Legal LLP* → **History**: it is there too (one copy, shown through the enquiry). The sample's sender is not a contact in this data set, so no contact shows it and **none is created**.
 6. Tick *Use the same Message-ID as last time*, *Use this sample*, file again: **Already filed.** No second copy; it tells you where it is.
@@ -55,5 +55,8 @@ This is the part of the Outlook workflow that exists today: the CRM side, tried 
 * **Users**: create a user (generated temporary password), the first sign-in changes it; reset ends sessions.
 
 ## 6. What you will not find (by design or not yet built)
+
+The **Salesforce** panel on firm and contact pages is empty here and shows the field names `sfOwnerId` and `sfCreatedAt` instead of labels (a known cosmetic defect, checklist W-1 item 4); the data set deliberately carries no Salesforce identifiers.
+
 
 No Outlook add-in or Microsoft connection; no real Salesforce import; no attachments filed; no historic Salesforce email matching; no production or beta data; no scheduled sync; no public HTTPS address for this environment.

@@ -232,6 +232,7 @@ class FakeClient:
         self.calls = []
         self.n = 0
         self.rows["User"] = {}
+        self.contains = False
         self.layout = [{"name": "My Espo", "layout": [{"id": "default-activities", "name": "Activities"}, {"id": "default-stream", "name": "Stream"}]}]
         for i, sf in enumerate(staff_sf_ids):
             self.add("User", {"sfId": sf, "userName": f"u{i}"})
@@ -247,9 +248,12 @@ class FakeClient:
     def call(self, method, path, params=None, data=None, extra_headers=None):
         self.calls.append((method, path, data))
         if method == "GET" and path == "Settings":
-            return {"defaultCurrency": "GBP", "dashboardLayout": self.layout}
+            return {"defaultCurrency": "GBP", "dashboardLayout": self.layout, "textFilterUseContainsForVarchar": self.contains}
         if method == "PUT" and path == "Settings":
-            self.layout = data["dashboardLayout"]
+            if "dashboardLayout" in data:
+                self.layout = data["dashboardLayout"]
+            if "textFilterUseContainsForVarchar" in data:
+                self.contains = data["textFilterUseContainsForVarchar"]
             return {}
         if method == "PUT":
             entity, rid = path.split("/")
@@ -308,6 +312,7 @@ class TestLoader(unittest.TestCase):
         loader.staff_titles(DS)
         loader.load(DS)
         loader.dashboard()
+        loader.search_contains()
         return client, loader
 
     def test_everything_is_created_in_an_order_the_rules_allow(self):
@@ -358,6 +363,11 @@ class TestLoader(unittest.TestCase):
         _, again = self.run_load(client)
         self.assertEqual(len(client.rows["Email"]), before)
         self.assertNotIn("Email", again.made)
+
+    def test_searching_matches_anywhere_in_a_name_and_a_chosen_setting_is_left_alone(self):
+        client, loader = self.run_load()
+        self.assertTrue(client.contains)
+        self.assertFalse(seed.Loader(client).search_contains(), "already on: nothing to do")
 
     def test_a_second_run_creates_nothing(self):
         client, _ = self.run_load()

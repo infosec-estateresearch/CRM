@@ -366,6 +366,14 @@ class Loader:
         self.client.call("PUT", "Settings", data={"dashboardLayout": layout, "dashletsOptions": options})
         return True
 
+    def search_contains(self):
+        """List searches match anywhere in a name, not only at its start: the platform's own setting, off by default.
+        Enquiry names begin "Estate of ...", so a person typing a surname would otherwise find nothing."""
+        if self.client.call("GET", "Settings").get("textFilterUseContainsForVarchar") is True:
+            return False
+        self.client.call("PUT", "Settings", data={"textFilterUseContainsForVarchar": True})
+        return True
+
     def staff_titles(self, ds):
         for row in ds["staff"]:
             self.client.call("PUT", f"User/{self.ids['staff'][row['key']]}", data={"title": row["title"]})
@@ -509,11 +517,13 @@ def main(argv=None):
         loader.staff_titles(ds)
         loader.load(ds)
         dashboard = loader.dashboard()
+        contains = loader.search_contains()
     except crm_api.ApiError as err:
         print(f"{PROG}: {err.method} {err.path} -> HTTP {err.status}: {err.body[:300]!r}", file=sys.stderr)
         return 1
     print(f"service accounts named: {renamed}")
     print(f"home page dashboard set: {dashboard}")
+    print(f"search matches anywhere in a name: set {contains}")
     for key in sorted(loader.made):
         print(f"{key}: {loader.made[key]} created")
     for key in sorted(loader.kept):
