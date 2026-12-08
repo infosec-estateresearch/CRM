@@ -1,0 +1,9 @@
+{
+    "entity": false,
+    "tab": true,
+    "acl": false,
+    "disabled": false,
+    "module": "Custom",
+    "isCustom": true,
+    "iconClass": "fas fa-chart-bar"
+}

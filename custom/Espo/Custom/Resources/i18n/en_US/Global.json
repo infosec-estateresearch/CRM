@@ -6,7 +6,8 @@
         "FirmGroup": "Firm Group",
         "SyncRun": "Sync run",
         "SyncSource": "Sync source",
-        "EmailFiling": "File email"
+        "EmailFiling": "File email",
+        "Reports": "Reports"
     },
     "scopeNamesPlural": {
         "Opportunity": "Enquiries",
@@ -15,6 +16,7 @@
         "FirmGroup": "Firm Groups",
         "SyncRun": "Sync runs",
         "SyncSource": "Sync sources",
-        "EmailFiling": "File email"
+        "EmailFiling": "File email",
+        "Reports": "Reports"
     }
 }

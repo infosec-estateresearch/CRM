@@ -45,5 +45,10 @@
         "route": "/EmailFiling/:action",
         "method": "post",
         "actionClassName": "Espo\\Custom\\Classes\\EmailFiling\\Api\\EmailFilingRoute"
+    },
+    {
+        "route": "/Reports/:action",
+        "method": "get",
+        "actionClassName": "Espo\\Custom\\Classes\\Reports\\Api\\ReportsRoute"
     }
 ]

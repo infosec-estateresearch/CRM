@@ -23,6 +23,7 @@
             },
             "Email",
             "EmailFiling",
+            "Reports",
             "Meeting",
             "Call",
             "Task",
