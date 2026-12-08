@@ -57,7 +57,7 @@ define('custom:views/reports/index', ['view'], function (Dep) {
                     return;
                 }
 
-                self.options = o;
+                self.menu = o;
                 self.$msg.remove();
                 self.build(el);
             }, function () {
