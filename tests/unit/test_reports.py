@@ -166,5 +166,24 @@ class TestStatic(unittest.TestCase):
         self.assertIn('strpbrk($c[0], "=+-@\\t\\r")', read(RPT, "ReportService.php"))
 
 
+class TestLabels(unittest.TestCase):
+    """CRM-RPT-001 / A01: a field shown on a screen has a label. Without one the platform shows the raw field name
+    (the Salesforce panel of a firm once read sfOwnerId and sfCreatedAt)."""
+
+    def test_every_salesforce_field_shown_in_a_layout_has_a_label(self):
+        layouts = os.path.join(RES, "layouts")
+        missing = []
+        for entity in sorted(os.listdir(layouts)):
+            labels = json.loads(read(RES, "i18n", "en_US", entity + ".json")).get("fields", {}) if os.path.isfile(os.path.join(RES, "i18n", "en_US", entity + ".json")) else {}
+            defs = json.loads(read(RES, "metadata", "entityDefs", entity + ".json")).get("fields", {}) if os.path.isfile(os.path.join(RES, "metadata", "entityDefs", entity + ".json")) else {}
+            shown = ""
+            for name in os.listdir(os.path.join(layouts, entity)):
+                shown += read(layouts, entity, name)
+            for field in defs:
+                if field.startswith("sf") and field != "sfSyncBase" and '"' + field + '"' in shown and field not in labels:
+                    missing.append(entity + "." + field)
+        self.assertEqual(missing, [])
+
+
 if __name__ == "__main__":
     unittest.main()

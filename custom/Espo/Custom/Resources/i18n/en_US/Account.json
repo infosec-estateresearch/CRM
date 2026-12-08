@@ -13,7 +13,10 @@
         "identityStatus": "Identity status",
         "successor": "Successor",
         "predecessors": "Predecessors",
-        "firmGroup": "Group"
+        "firmGroup": "Group",
+        "sfId": "Salesforce ID",
+        "sfOwnerId": "Salesforce owner ID",
+        "sfCreatedAt": "Salesforce created at"
     },
     "links": {
         "parent": "Head Office",

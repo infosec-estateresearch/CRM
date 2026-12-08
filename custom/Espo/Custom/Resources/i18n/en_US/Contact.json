@@ -9,7 +9,10 @@
         "successor": "Successor",
         "predecessors": "Predecessors",
         "groupId": "GroupID",
-        "groupName": "Group"
+        "groupName": "Group",
+        "sfId": "Salesforce ID",
+        "sfOwnerId": "Salesforce owner ID",
+        "sfCreatedAt": "Salesforce created at"
     },
     "options": {
         "identityStatus": {
