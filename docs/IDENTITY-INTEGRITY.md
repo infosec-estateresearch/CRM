@@ -144,3 +144,22 @@ Found while building CRM-UX-001, and corrected before any Salesforce sync write.
 **Existing anomalies are reported, not repaired.** `php command.php identity-anomalies [--ids]` (run in the application container) prints the number of self-parent firms, firms whose head-office chain loops or leads into a loop, and contacts linked to retired or superseded firms, with record identifiers only on request. It writes nothing. A firm that only leads into an existing loop cannot be given a new head office until the loop is resolved by hand; that is deliberate.
 
 **Evidence and limits.** PHP harness: 65 new cases (`identity_expected.txt`); live: `tests/acceptance/test_identity_fix_live.py`. Not proved: behaviour under sustained load, or on a database other than the development one; the deadlock rate under heavy concurrent editing (a deadlock is a retryable refusal, not a failure of the rule).
+
+## For a reader of the database (ERic reads directly; Issue #127, 2026-12-08)
+
+ERic reads the ERm database itself, outside ERm delivery: there is no adapter, no mapping service and no extra publication. What a
+reader can rely on, because the identity rules above keep it true:
+
+| Meaning | Table and column | Rule |
+|---|---|---|
+| FirmID | `account.id` | Permanent. Never reused, never changed. A firm is retired or superseded, never deleted. |
+| ContactID | `contact.id` | Permanent, same rule. |
+| GroupID | `firm_group.id` | Permanent, same rule. A firm has at most one group: `account.firm_group_id` (null when independent). |
+| Legacy Salesforce id | `account.sf_id`, `contact.sf_id` | The 18-character Salesforce id, kept as a legacy key. Null for records made in ERm. |
+| Branch to head office | `account.parent_id` | The head office's `account.id`; null for a head office or an independent firm. No cycles. |
+| Contact to firm | `account_contact` (`account_id`, `contact_id`, `role`, `is_inactive`, `deleted`) | A contact may belong to several firms; the firm on `contact.account_id` is the primary one. Ignore rows with `deleted = 1`. |
+| Retired or superseded | `account.identity_status`, `account.successor_id` (and the same on `contact` and `firm_group`) | A superseded record points at its successor; history stays. |
+| Soft deletion | `deleted` on every table | `1` means removed from view. Firms, contacts and groups are never deleted this way. |
+| Group history | `identity_audit` | One row per change of group, head office or primary firm (who, when, previous and new value). |
+
+Read-only access for ERic is a database credential, provisioned separately and not by ERm. ERm gives ERic no write path.

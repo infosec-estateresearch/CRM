@@ -26,16 +26,17 @@ against any real premises.
 | Staff | 7 named people (first and last name, job title, email, team, role `ER User`). They own firms, enquiries and activities. Their generated passwords were discarded unused, except that one account, Priya Raman, was signed into once to review every screen as an employee sees it (it has its own password in a root-only file). A password can be issued with `scripts/provision_users.py --reset` if a walkthrough needs one |
 | Service types | 10 estate-research services (heir tracing, missing beneficiary tracing, family tree reports, …) |
 | Firm groups | 6, one of them an alliance of independent firms (members that are not branches of one head office) |
-| Firms | 35 across the UK: head offices with branches, group members, independents, a barrister's chambers, an accountant, will writers, a prospect and one firm that has ceased trading. Tiers, industries, practice systems and learning-platform access vary |
-| Contacts | 55 named people with job titles, e-mail and telephone; three are linked to a second firm |
-| Enquiries | 48 across all four stages (9 Enquiry, 12 Quoted, 19 Instructed, 8 Lost), each with firm, contact, service type, quoted fee, owner, close date, category, client reference, deceased's name, case number and key information. Quoted, Instructed and Lost ones were moved through the stages by an API update, so each has stage history |
-| Activities | 86 tasks (most completed, some open and due), 49 calls and 25 meetings (past ones held, planned ones spread across the next fortnight's working days), and 30 e-mail conversations on the enquiries (a message in and a reply, 60 archived e-mails) |
+| Firms | 38 across the UK (three in the Peterborough and Stamford area, so postcode reports have a second region beside Nottingham): head offices with branches, group members, independents, a barrister's chambers, an accountant, will writers, a prospect and one firm that has ceased trading. Tiers, industries, practice systems and learning-platform access vary |
+| Contacts | 60 named people with job titles, e-mail and telephone; three are linked to a second firm |
+| Enquiries | 56 across all four stages (10 Enquiry, 15 Quoted, 22 Instructed, 9 Lost), each with firm, contact, service type, quoted fee, owner, close date, category, client reference, deceased's name, case number and key information. Quoted, Instructed and Lost ones were moved through the stages by an API update, so each has stage history |
+| Activities | 94 tasks (most completed, some open and due), 52 calls, 25 meetings about enquiries and 9 held with firms (presentations, bag drops, one introduction) (past ones held, planned ones spread across the next fortnight's working days), and 30 e-mail conversations on the enquiries (a message in and a reply, 60 archived e-mails) |
 | Search | list searches match anywhere in a name (the platform's own setting `textFilterUseContainsForVarchar`, off by default, switched on by the loader). Enquiry names begin "Estate of …", so searching by surname would otherwise find nothing |
 | Home page | the system default is now the enquiry pipeline, enquiries by stage, open enquiries, activities and stream, so a user with nothing assigned still sees the business. It is applied only while the default is still the platform's own; a layout anyone has changed is never touched |
 
 Dates are computed from the day of loading: open enquiries close in the future, closed ones in the past, held calls and
-completed tasks in the past, planned ones in the future. The system records the day of loading as the creation date of
-every record; that cannot be changed through the API and is not faked.
+completed tasks in the past, planned ones in the future. The platform records the day of loading as the creation date of every record and that cannot be changed. The original
+(Salesforce-style) creation date, `sfCreatedAt`, is filled in with an earlier, stable date on every enquiry and activity so that
+"booked" and "created" date ranges in the reports have something to separate. It is filled only where blank and never replaced.
 
 The loader names the four service accounts (`er-tooling`, `er-import`, `er-sync`, `er-reader`) "ERm Data Service",
 "ERm Importer", "ERm Sync Service" and "ERm Reader" so that "Created by" shows a role, not a login. Nothing else about them

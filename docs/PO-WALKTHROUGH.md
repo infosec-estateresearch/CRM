@@ -11,7 +11,7 @@ environments. Please report anything that differs from "you should see".
 | Where | **http://192.168.55.10:8180** (plain HTTP on the LAN; reachable from the two authorised networks, 192.168.55.0/24 and 192.168.11.0/24, and nowhere else) |
 | Your accounts | `po-admin` (Administrator) and `po-user` (Standard User). Each has its own temporary password, handed over privately. |
 | First sign-in | Sign in with the temporary password. **The authenticator (second factor) is switched off for this walkthrough, at the Product Owner's request.** The **Change Password** dialog opens by itself: enter the temporary password and a new one of at least 14 characters (a letter, a number, both cases). You are signed out; sign in again with the new password. Until then the account can do nothing else. Lost password: tell Rogue (recovery needs the host, CRM-ACC-001C). The authenticator can be turned back on later with one command; it is required again before any beta. |
-| Data | One small, invented working data set: 35 firms in 6 firm groups, 55 contacts, 48 enquiries in every stage, 86 tasks, 49 calls, 25 meetings and filed correspondence, owned by 7 named staff. Telephone numbers are in Ofcom's drama ranges and addresses are at `example.test`. The automated-test records that used to be here were moved out of the application, intact (DEV-DATASET.md). Please do not run test suites against this system. |
+| Data | One small, invented working data set: 38 firms in 6 firm groups, 60 contacts, 56 enquiries in every stage, 94 tasks, 52 calls, 34 meetings (including presentations and bag drops) and filed correspondence, owned by 7 named staff. Telephone numbers are in Ofcom's drama ranges and addresses are at `example.test`. The automated-test records that used to be here were moved out of the application, intact (DEV-DATASET.md). Please do not run test suites against this system. |
 | Reset | the data is loaded by `scripts/seed_dev_dataset.py` (idempotent; it only adds what is missing and never edits or removes what a person made). Records you create are yours and stay. |
 
 ## 1. Firms and firm groups  (CRM-FG-001, CRM-UX-001)
@@ -54,7 +54,24 @@ This is the part of the Outlook workflow that exists today: the CRM side, tried 
 * **Admin → Audit / Security logs**: every filing, export, enquiry deletion and sync step has a content-free audit record.
 * **Users**: create a user (generated temporary password), the first sign-in changes it; reset ends sessions.
 
-## 6. What you will not find (by design or not yet built)
+## 6. Reports  (CRM-RPT-001)
+
+Open **Reports** in the left menu. Eight reports, each with a small form (dates, person, team, postcode and so on), a **Run report** button, a totals table, and **Download CSV** (recorded in **Admin → Audit** like every export). Click any count to see the activities or enquiries behind it.
+
+| Report | Try |
+|---|---|
+| Weekly sales team activity | Leave the dates as they are and run it. Click a count: the list behind it has the same number of rows. A person in two teams (for example Eleanor) appears under each team and once in the total. |
+| Individual activity in a date range | Choose a person and a short range; both end days are included. Tasks count on their due date. |
+| Presentations booked in a date range | *Date is* "the day it was booked" against "the day it takes place": the counts differ. |
+| Meetings booked in a date range | Meetings only; presentations and bag drops are their own kinds. |
+| Enquiries by firm, group and postcode | Group by *Firm group*, *Head office* or *Firm*. Independent firms are under "No group". Type `NG` in *Postcode*: only Nottingham firms. Type `N`: nothing (it does not match NG). |
+| Enquiries by service type, firm and date | Type `PE, NG` with *Postcode is taken from* "the enquiry's own postcode". `PE1` does not pick up PE12. |
+| Where meetings are held | A meeting has no address of its own; this groups meetings by the postcode area of their firm. No map, no tracking. |
+| Outstanding tasks by individual | Not Started and Started tasks per person, with how many are overdue today. |
+
+Open questions for you are listed on Issue 127 (what "booked" means, which postcode, what "team" means, whether Deferred tasks count).
+
+## 7. What you will not find (by design or not yet built)
 
 The **Salesforce** panel on firm and contact pages is empty here and shows the field names `sfOwnerId` and `sfCreatedAt` instead of labels (a known cosmetic defect, checklist W-1 item 4); the data set deliberately carries no Salesforce identifiers.
 
