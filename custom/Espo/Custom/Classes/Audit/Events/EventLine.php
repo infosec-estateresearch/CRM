@@ -44,6 +44,8 @@ class EventLine
         'syncRunFailed' => ['sync', 'failed'],
         'syncRunInterrupted' => ['sync', 'interrupted'],
         'syncCancelled' => ['sync', 'cancelled'],
+        'emailFiled' => ['email', 'filed'],
+        'emailFilingRefused' => ['email', 'refused'],
     ];
 
     /** Characters allowed in an event-name segment; anything else becomes an underscore. */

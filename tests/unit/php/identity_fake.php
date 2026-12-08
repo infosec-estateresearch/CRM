@@ -566,7 +566,9 @@ namespace CrmTest {
                 $hook = !$constructor ? new $class()
                     : ($needs === 'Espo\\Custom\\Classes\\Audit\\BusinessAuditor'
                         ? new $class(new \Espo\Custom\Classes\Audit\BusinessAuditor($this, $this->user))
-                        : new $class($this->guard()));
+                        : ($needs === 'Espo\\Entities\\User'          // CRM-OUTLOOK-001: ProtectArchivedEmail takes the signed-in user
+                            ? new $class($this->user)
+                            : new $class($this->guard())));
                 $list[] = [$class::$order ?? 9, $hook];
             }
 

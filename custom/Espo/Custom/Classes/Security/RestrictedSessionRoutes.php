@@ -23,6 +23,10 @@ class RestrictedSessionRoutes
         'GET /Metadata',
         'GET /I18n',
         'POST /App/destroyAuthToken',
+        // The two reads the navigation bar repeats every few seconds, about the signed-in person's own notifications only;
+        // refused, they would raise an access-denied message again and again.
+        'GET /Notification/action/notReadCount',
+        'GET /PopupNotification/action/grouped',
         // The definitions the own profile screen draws itself with (no data).
         'GET /User/layout/detail',
         'GET /User/layout/sidePanelsDetail',

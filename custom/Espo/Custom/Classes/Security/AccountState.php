@@ -14,10 +14,16 @@ use Espo\ORM\EntityManager;
  * (the flag passwordChangeRequired is off) and an authenticator application is enrolled as its second factor, and
  * the two settings that make the platform ask for the second factor at sign-in hold. Everything else is restricted.
  * API-key accounts and the system account are not human accounts.
+ *
+ * Development only, and only on the Product Owner's explicit instruction: the configuration key
+ * crmSecondFactorDeferred (the boolean true, set by scripts/second_factor_deferral.sh and never by the settings
+ * screen) leaves the authenticator for later. While it is true an account is clear as soon as its password is not a
+ * temporary one. The release script for beta sets it to false and reads it back.
  */
 class AccountState
 {
     public const METHOD = 'Totp';
+    public const DEFERRED_KEY = 'crmSecondFactorDeferred';
 
     public function __construct(
         private EntityManager $entityManager,
@@ -40,6 +46,18 @@ class AccountState
         return $this->config->get('auth2FA') === true &&
             is_array($methods) &&
             in_array(self::METHOD, $methods, true);
+    }
+
+    /** Strictly the boolean true: a string, a number or a list leaves the second factor required. */
+    public function deferred(): bool
+    {
+        return $this->config->get(self::DEFERRED_KEY) === true;
+    }
+
+    /** Whether the own-password and own-security routes are open to a restricted session. */
+    public function securityRoutesOpen(): bool
+    {
+        return $this->settingsHold() || $this->deferred();
     }
 
     public function isEnrolled(User $user): bool
@@ -66,6 +84,10 @@ class AccountState
     /** True when the account has nothing left to do. */
     public function isClear(User $user): bool
     {
+        if ($this->deferred()) {
+            return !$this->mustChangePassword($user);
+        }
+
         return $this->settingsHold() && !$this->mustChangePassword($user) && $this->isEnrolled($user);
     }
 }

@@ -1008,6 +1008,65 @@
           }
         }
       ]
+    },
+    "J13": {
+      "title": "file email",
+      "steps": [
+        {
+          "id": "page-and-tab",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "file-a-message",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "same-message-twice",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "message-without-an-id-is-refused",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "unknown-sender-creates-no-contact",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        },
+        {
+          "id": "html-and-attachment-are-disclosed",
+          "entity": "Email",
+          "expect": {
+            "administrator": "performed",
+            "user": "performed"
+          },
+          "declarations": {}
+        }
+      ]
     }
   }
 }

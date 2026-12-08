@@ -1,5 +1,6 @@
 {
     "fields": {
+        "filedKey": "Filing key",
         "sfId": "Salesforce ID",
         "sfOwnerId": "Salesforce owner ID",
         "sfCreatedAt": "Salesforce created at",

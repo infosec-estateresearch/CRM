@@ -33,7 +33,7 @@ Nothing is built yet. "Planned" therefore means traced to a backlog item, not de
 | R11 | Historic logged emails imported and linked to enquiries (G3-7) | PBI-005, PBI-012 | **Missing.** Now in the migration scope. |
 | R12 | Named users only (no shared login); everyone reads everything; enquiries editable by owner and intake; admin only for setup; deletion of firms with enquiries blocked; field history on stage, fee and owner (G5-1, G5-2, G5-4, D8) | PBI-002 | Planned |
 | R13 | Tabular lists with filters and CSV export, e.g. tier and region lists (S6) | PBI-001, PBI-002 | Full export is planned. **Missing:** filtered list exports, now in PBI-002. |
-| R14 | ERic reads the CRM through a read-only API adapter; CRM firm id mapped to ERic's company key (G5-5, D6) | PBI-007 | Planned |
+| R14 | ~~ERic reads the CRM through a read-only API adapter; CRM firm id mapped to ERic's company key (G5-5, D6)~~ | ~~PBI-007~~ | **SUPERSEDED (Product Owner, Issue #127, 2026-12-08):** ERic reads the database directly, outside ERm delivery. No adapter, mapping service or publication is built. The stable identifiers are kept (see [IDENTITY-INTEGRITY.md](IDENTITY-INTEGRITY.md), "For a reader of the database"). |
 | R15 | Upstream upgrade with ER customisations, plus a clean rebuild from image + extension (G6-1, G6-2) | PBI-010 | **Missing.** Added. |
 | R16 | Backup, restore and full export (G7-1, G7-2) | PBI-001 | Planned (CRM-001) |
 | R17 | Staff at least as fast as in Salesforce on the six timed scenarios (S1–S6) | PBI-013 | **Missing.** Now the beta acceptance criterion. |

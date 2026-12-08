@@ -366,7 +366,16 @@ class TestDiffScope(unittest.TestCase):
                                                 "client/custom/src/views/firm-group/panels/members.js",
                                                 # CRM-SYNC-001: the administrator-only Salesforce Sync page.
                                                 "client/custom/src/controllers/salesforce-sync.js",
-                                                "client/custom/src/views/salesforce-sync/index.js"]))
+                                                "client/custom/src/views/salesforce-sync/index.js",
+                                                # CRM-OUTLOOK-001: the signed-in staff "File email" page.
+                                                "client/custom/src/controllers/email-filing.js",
+                                                "client/custom/src/views/email-filing/index.js",
+                                                # CRM-INT-001: first sign-in shows the platform's own Change Password dialog.
+                                                "client/custom/src/controllers/home.js",
+                                                "client/custom/src/views/account-setup/index.js",
+                                                # CRM-RPT-001: the signed-in staff Reports page.
+                                                "client/custom/src/controllers/reports.js",
+                                                "client/custom/src/views/reports/index.js"]))
 
     def test_the_allowlist_check_detects_a_stray_file(self):
         self.assertNotEqual(sorted({"custom/Espo/Custom/Hooks/X.php"} - ALLOWED_PATHS), [])

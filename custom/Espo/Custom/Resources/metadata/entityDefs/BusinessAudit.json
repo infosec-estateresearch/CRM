@@ -22,7 +22,9 @@
                 "syncRunPartial",
                 "syncRunFailed",
                 "syncRunInterrupted",
-                "syncCancelled"
+                "syncCancelled",
+                "emailFiled",
+                "emailFilingRefused"
             ],
             "isSorted": false
         },

@@ -22,6 +22,8 @@
                 "id": "219419"
             },
             "Email",
+            "EmailFiling",
+            "Reports",
             "Meeting",
             "Call",
             "Task",
