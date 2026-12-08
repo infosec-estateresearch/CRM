@@ -163,6 +163,46 @@ CONTACTS = {
     "Meridian Probate Services": [("Dean", "Gorringe", "Owner")],
     "Saltmarsh & Pike Solicitors": [("Arthur", "Pike", "Former Partner")],
 }
+# ----------------------------------------------------------------------------------------------------------------
+# Added for the reports (CRM-RPT-001): a second region (PE, beside NG) and firm-level presentations and bag drops, so
+# every report has known answers. They are appended, never mixed into the main draw, so the earlier records keep their names.
+# ----------------------------------------------------------------------------------------------------------------
+EXTRA_FIRMS = [
+    ("Fenland Probate Solicitors", None, None, "Solicitor", "Tier 2", "other", "14 Cathedral Square", "Peterborough", "PE1 1XS", "CaseLine", "TLP", "daniel"),
+    ("Nene Valley Law", None, None, "Solicitor", "Tier 3", "other", "6 Priestgate Walk", "Peterborough", "PE1 1JD", "LegalDesk", "No", "marcus"),
+    ("Welland Legal LLP", None, None, "Solicitor", "Tier 3", "other", "3 St Mary's Hill Yard", "Stamford", "PE9 2DP", "MatterPoint", "No", "hannah"),
+]
+EXTRA_FIRM_NAMES = {f[0] for f in EXTRA_FIRMS}
+FIRMS = FIRMS + EXTRA_FIRMS
+CONTACTS.update({
+    "Fenland Probate Solicitors": [("Gillian", "Aspinall", "Partner"), ("Tariq", "Hussein", "Probate Manager")],
+    "Nene Valley Law": [("Bryony", "Challis", "Principal Solicitor")],
+    "Welland Legal LLP": [("Osian", "Treharne", "Partner"), ("Maeve", "Cullen", "Associate")],
+})
+# firm, stage, service type, quoted fee, close date as days from the day of loading, owner, postcode of the estate, deceased
+EXTRA_ENQUIRIES = [
+    ("Fenland Probate Solicitors", "Instructed", "Heir tracing - intestacy", 2850, -34, "daniel", "PE1 2", "Ivy Elizabeth Marchbanks"),
+    ("Fenland Probate Solicitors", "Quoted", "Missing beneficiary tracing", 1900, 21, "daniel", "PE2 8", "Leonard Ernest Whitelock"),
+    ("Nene Valley Law", "Enquiry", "Will and codicil search", None, 38, "marcus", "PE3 6", "Constance Rhoda Danby"),
+    ("Nene Valley Law", "Lost", "Share sale research", 2400, -22, "marcus", "PE1 4", "Horace Victor Pellew"),
+    ("Welland Legal LLP", "Instructed", "Unclaimed estate investigation", 7200, -60, "hannah", "PE9 1", "Muriel Jean Cattermole"),
+    ("Welland Legal LLP", "Quoted", "Family tree and pedigree report", 1450, 12, "hannah", "PE9 2", "Eustace Gilbert Rudkin"),
+    ("Calder & Vale LLP - Nottingham", "Quoted", "Beneficiary verification and identity checks", 1350, 16, "aisha", "NG2 3", "Dorcas Hilda Wragg"),
+    ("Calder & Vale LLP - Nottingham", "Instructed", "Overseas assets research", 5400, -41, "aisha", "NG7 4", "Alfred Cuthbert Mansell"),
+]
+# Firm-level meetings: name, firm, meeting type, status, days from the day of loading, hour, owner, where
+MEETING_EVENTS = [
+    ("Lunch-and-learn: tracing missing beneficiaries", "Pemberton Legal LLP", "Presentation", "Held", -33, 12, "hannah", "Firm's London office"),
+    ("Lunch-and-learn: tracing missing beneficiaries", "Pemberton Legal LLP - Leeds", "Presentation", "Held", -26, 12, "hannah", "Firm's Leeds office"),
+    ("Presentation to the private client team", "Harcourt Marsh Solicitors", "Presentation", "Held", -48, 14, "aisha", "Firm's Birmingham office"),
+    ("Webinar: unclaimed estates and the Bona Vacantia list", "Northgate Law Ltd", "Presentation", "Held", -12, 11, "priya", "Online"),
+    ("Presentation: working with an estate research partner", "Calder & Vale LLP - Nottingham", "Presentation", "Planned", 2, 10, "aisha", "Firm's Nottingham office"),
+    ("Lunch-and-learn: heir tracing basics", "Fenland Probate Solicitors", "Presentation", "Planned", 7, 12, "daniel", "Firm's Peterborough office"),
+    ("Bag drop: information packs for the probate team", "Brambleby Solicitors", "Bag Drop", "Held", -19, 10, "marcus", "Firm's office"),
+    ("Bag drop: new service leaflets", "Lochside Legal LLP", "Bag Drop", "Planned", 4, 10, "marcus", "Firm's office"),
+    ("Introduction meeting with the new head of probate", "Harcourt Marsh Solicitors - Coventry", "Meeting", "Held", -9, 15, "hannah", "Firm's Coventry office"),
+]
+
 # These contacts are linked to a second firm as well (first, last of the contact -> second firm)
 SECOND_FIRM = {
     ("Rosalind", "Ketteridge"): "Pemberton Legal LLP - Leeds",

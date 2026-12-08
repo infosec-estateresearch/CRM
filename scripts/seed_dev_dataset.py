@@ -129,6 +129,15 @@ def _stamp(day, hour, minute=0):
     return f"{day.isoformat()} {hour:02d}:{minute:02d}:00"
 
 
+def booked(kind, name, anchor, today, lo, hi):
+    """When a record was originally made (what Salesforce calls its creation date): a stable number of days before `anchor`,
+    never later than yesterday. Drawn from the record's own name, so adding records never moves an existing one."""
+    r = random.Random(f"{data.SEED}|{kind}|{name}")
+    day = min(anchor, today) - datetime.timedelta(days=r.randint(lo, hi))
+    day = min(day, today - datetime.timedelta(days=1))
+    return _stamp(day, r.randint(8, 17), r.choice((0, 15, 30, 45)))
+
+
 def build(today=None):
     """The whole data set as plain data. Deterministic for a given day: same SEED, dates relative to `today`."""
     today = today or datetime.date.today()
@@ -141,7 +150,8 @@ def build(today=None):
         contacts_by_firm.setdefault(c["firm"], []).append(c)
 
     # --- enquiries: every active firm that has a contact gets one first, then the rest by weight
-    eligible = [f for f in firms if f["tier"] != "Closed/Ceased Trading" and contacts_by_firm.get(f["name"])]
+    eligible = [f for f in firms if f["tier"] != "Closed/Ceased Trading" and contacts_by_firm.get(f["name"])
+                and f["name"] not in data.EXTRA_FIRM_NAMES]
     weights = {"Tier 1": 5, "Tier 2": 3, "Tier 3": 2, "Tier 4": 1, "Prospect": 1}
     total = sum(n for _, n in data.STAGE_COUNTS)
     firm_pick = list(eligible)
@@ -280,14 +290,57 @@ def build(today=None):
             calls.append({"name": pick("call", e["name"], data.CALL_NAMES), "enquiry": e["name"], "status": "Planned",
                           "direction": rng2.choice(["Inbound", "Outbound"]), "start": _stamp(day, hour),
                           "end": _stamp(day, hour, 30), "owner": e["owner"]})
-    return {"today": today.isoformat(), "staff": staff, "service_types": [n for n, _ in data.SERVICE_TYPES],
+    # --- extras for the reports: a PE region, firm-level presentations / bag drops (their own generator, so nothing above moves)
+    rng3 = random.Random(data.SEED + 2)
+    firm_by_name = {f["name"]: f for f in firms}
+    for k, (firm_name, stage, service, fee, close_off, owner, postcode, deceased) in enumerate(data.EXTRA_ENQUIRIES):
+        contact = contacts_by_firm[firm_name][0]
+        name = f"Estate of {deceased} - {service}"
+        close = today + datetime.timedelta(days=close_off)
+        enquiries.append({
+            "name": name, "firm": firm_name, "contact": (contact["first"], contact["last"]), "stage": stage, "service": service,
+            "amount": fee, "close": close.isoformat(), "owner": owner, "deceased": deceased,
+            "category": {"Legal rights check": "Legal rights check", "Overseas assets research": "Overseas Assets",
+                         "Share sale research": "Share Sale"}.get(service, "Yes"),
+            "business": "New Business", "reference": f"EST/26/{200 + k * 13:04d}", "case": f"ER-26-{2001 + k * 5}",
+            "postcode": postcode, "key_info": data.KEY_INFORMATION[k % len(data.KEY_INFORMATION)],
+            "description": data.DESCRIPTIONS[k % len(data.DESCRIPTIONS)],
+            "loss_reason": "Price" if stage == "Lost" else None,
+            "via_quoted": stage in ("Quoted", "Instructed", "Lost")})
+        due = close - datetime.timedelta(days=10) if stage in ("Instructed", "Lost") else today + datetime.timedelta(days=5 + k)
+        tasks.append({"name": data.TASK_NAMES[(k * 3) % len(data.TASK_NAMES)], "enquiry": name,
+                      "status": "Completed" if due < today else ("Started" if k % 2 else "Not Started"),
+                      "due": _stamp(due, 9 + k % 7), "priority": "Normal", "owner": owner})
+        if stage == "Instructed":
+            day = close - datetime.timedelta(days=20)
+            calls.append({"name": data.CALL_NAMES[k % len(data.CALL_NAMES)], "enquiry": name, "status": "Held", "direction": "Outbound",
+                          "start": _stamp(day, 10 + k % 5), "end": _stamp(day, 10 + k % 5, 20), "owner": owner})
+    events = []
+    for (ev_name, firm_name, kind, status, off, hour, owner, where) in data.MEETING_EVENTS:
+        day = today + datetime.timedelta(days=off)
+        events.append({"name": ev_name, "firm": firm_name, "type": kind, "status": status, "start": _stamp(day, hour),
+                       "end": _stamp(day, hour + 1), "location": where, "owner": owner})
+    # --- the original (Salesforce-style) creation date of every record: reports "booked" and "created" ranges need it to differ from the load day
+    for e in enquiries:
+        past = e["stage"] in ("Instructed", "Lost")
+        e["booked"] = booked("enquiry", e["name"], datetime.date.fromisoformat(e["close"]) if past else today, today, 20, 120 if past else 45)
+    for t in tasks:
+        t["booked"] = booked("task", t["name"] + "|" + t["enquiry"], datetime.datetime.fromisoformat(t["due"]).date(), today, 3, 30)
+    for c in calls:
+        c["booked"] = booked("call", c["name"] + "|" + c["enquiry"], datetime.datetime.fromisoformat(c["start"]).date(), today, 1, 14)
+    for m in meetings:
+        m["booked"] = booked("meeting", m["name"] + "|" + m["enquiry"], datetime.datetime.fromisoformat(m["start"]).date(), today, 2, 21)
+    for m in events:
+        m["booked"] = booked("event", m["name"] + "|" + m["firm"], datetime.datetime.fromisoformat(m["start"]).date(), today, 10, 28)
+    del rng3, firm_by_name
+    return {"today": today.isoformat(), "events": events, "staff": staff, "service_types": [n for n, _ in data.SERVICE_TYPES],
             "groups": [g for g, _ in data.GROUPS], "group_descriptions": dict(data.GROUPS), "firms": firms,
             "contacts": contacts, "enquiries": enquiries, "tasks": tasks, "calls": calls, "meetings": meetings,
             "emails": emails}
 
 
 def counts(ds):
-    return {k: len(ds[k]) for k in ("staff", "service_types", "groups", "firms", "contacts", "enquiries", "tasks", "calls",
+    return {k: len(ds[k]) for k in ("staff", "service_types", "groups", "firms", "contacts", "enquiries", "tasks", "calls", "events",
                                     "meetings", "emails")}
 
 
@@ -419,12 +472,13 @@ class Loader:
             if found:
                 self.kept["Opportunity"] = self.kept.get("Opportunity", 0) + 1
                 self.ids["enquiry"][e["name"]] = found
+                self.original_date("Opportunity", found, e["booked"])
                 continue
             payload = {"name": e["name"], "accountId": self.ids["firm"][e["firm"]], "contactsIds": [self.ids["contact"][e["contact"]]],
                        "serviceTypeId": self.ids["service"][e["service"]], "assignedUserId": staff[e["owner"]],
                        "closeDate": e["close"], "description": e["description"], "enquiryCategory": e["category"],
                        "businessType": e["business"], "clientReference": e["reference"], "deceasedName": e["deceased"],
-                       "caseNumber": e["case"], "postcode": e["postcode"], "keyInformation": e["key_info"]}
+                       "caseNumber": e["case"], "postcode": e["postcode"], "keyInformation": e["key_info"], "sfCreatedAt": e["booked"]}
             if e["stage"] == "Enquiry" and e["amount"] is not None:
                 payload.update(amount=e["amount"], amountCurrency=ccy)
             oid = self.client.create("Opportunity", payload)["id"]
@@ -440,25 +494,52 @@ class Loader:
             for step in path:
                 self.client.call("PUT", f"Opportunity/{oid}", data=step)
         for t in ds["tasks"]:
-            self.activity("Task", t["name"], t["enquiry"], {"status": t["status"], "dateEnd": t["due"], "priority": t["priority"]}, t["owner"])
+            self.activity("Task", t["name"], t["enquiry"], {"status": t["status"], "dateEnd": t["due"], "priority": t["priority"]}, t["owner"], t["booked"])
         for c in ds["calls"]:
             self.activity("Call", c["name"], c["enquiry"], {"status": c["status"], "direction": c["direction"],
-                                                            "dateStart": c["start"], "dateEnd": c["end"]}, c["owner"])
+                                                            "dateStart": c["start"], "dateEnd": c["end"]}, c["owner"], c["booked"])
         for m in ds["meetings"]:
             self.activity("Meeting", m["name"], m["enquiry"], {"status": m["status"], "dateStart": m["start"], "dateEnd": m["end"],
-                                                               "description": f"Location: {m['location']}"}, m["owner"])
+                                                               "description": f"Location: {m['location']}"}, m["owner"], m["booked"])
+        for m in ds.get("events", []):
+            self.firm_meeting(m)
         for em in ds["emails"]:
             self.email(ds, staff_by_key, em)
 
-    def activity(self, entity, name, enquiry, fields, owner):
+    def original_date(self, entity, record_id, when):
+        """Fill in the original (Salesforce-style) creation date where it is blank. Never replaces a date already there."""
+        if not when:
+            return
+        row = self.client.call("GET", f"{entity}/{record_id}", params={"select": "sfCreatedAt"})
+        if not row.get("sfCreatedAt"):
+            self.client.call("PUT", f"{entity}/{record_id}", data={"sfCreatedAt": when})
+            self.made[f"{entity} original date"] = self.made.get(f"{entity} original date", 0) + 1
+
+    def activity(self, entity, name, enquiry, fields, owner, when=None):
         parent = self.ids["enquiry"][enquiry]
         row = self.client.list_all(entity, dict(crm_api.where_params([("equals", "name", name), ("equals", "parentId", parent)]), select="id"))
         if row:
             self.kept[entity] = self.kept.get(entity, 0) + 1
+            self.original_date(entity, row[0]["id"], when)
             return
         payload = dict(fields, name=name, parentType="Opportunity", parentId=parent, assignedUserId=self.ids["staff"][owner])
+        if when:
+            payload["sfCreatedAt"] = when
         self.client.create(entity, payload)
         self.made[entity] = self.made.get(entity, 0) + 1
+
+    def firm_meeting(self, m):
+        """A presentation, bag drop or meeting held with a firm rather than about one enquiry."""
+        parent = self.ids["firm"][m["firm"]]
+        row = self.client.list_all("Meeting", dict(crm_api.where_params([("equals", "name", m["name"]), ("equals", "parentId", parent)]), select="id"))
+        if row:
+            self.kept["Meeting"] = self.kept.get("Meeting", 0) + 1
+            self.original_date("Meeting", row[0]["id"], m["booked"])
+            return
+        self.client.create("Meeting", {"name": m["name"], "meetingType": m["type"], "status": m["status"], "dateStart": m["start"],
+                                       "dateEnd": m["end"], "description": f"Location: {m['location']}", "parentType": "Account",
+                                       "parentId": parent, "assignedUserId": self.ids["staff"][m["owner"]], "sfCreatedAt": m["booked"]})
+        self.made["Meeting"] = self.made.get("Meeting", 0) + 1
 
     def email(self, ds, staff_by_key, em):
         parent = self.ids["enquiry"][em["enquiry"]]

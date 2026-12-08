@@ -182,8 +182,11 @@ class TestDataSet(unittest.TestCase):
                 self.assertTrue(400 <= e["amount"] <= 15000, e["amount"])
                 self.assertEqual(e["amount"] % 50, 0)
         self.assertEqual(sorted(by), ["Enquiry", "Instructed", "Lost", "Quoted"])
+        extra = {}
+        for row in data.EXTRA_ENQUIRIES:
+            extra[row[1]] = extra.get(row[1], 0) + 1
         for stage, n in data.STAGE_COUNTS:
-            self.assertEqual(len(by[stage]), n)
+            self.assertEqual(len(by[stage]), n + extra.get(stage, 0))
         self.assertGreaterEqual(len({e["firm"] for e in DS["enquiries"]}), 30)
 
     def test_activities_belong_to_enquiries_and_fit_their_dates(self):
@@ -255,6 +258,9 @@ class FakeClient:
             if "textFilterUseContainsForVarchar" in data:
                 self.contains = data["textFilterUseContainsForVarchar"]
             return {}
+        if method == "GET" and "/" in path:
+            entity, rid = path.split("/")
+            return dict(self.rows[entity][rid])
         if method == "PUT":
             entity, rid = path.split("/")
             row = self.rows[entity][rid]
@@ -286,7 +292,7 @@ class FakeClient:
             for a in payload["accountsIds"]:
                 assert a in self.rows["Account"]
         if entity in ("Task", "Call", "Meeting", "Email"):
-            assert payload["parentId"] in self.rows["Opportunity"]
+            assert payload["parentId"] in self.rows["Opportunity" if payload.get("parentType", "Opportunity") == "Opportunity" else "Account"]
             assert payload["assignedUserId"] in self.rows["User"]
         return self.add(entity, payload)
 
@@ -325,7 +331,7 @@ class TestLoader(unittest.TestCase):
         self.assertEqual(loader.made["Opportunity"], n["enquiries"])
         self.assertEqual(loader.made["Task"], n["tasks"])
         self.assertEqual(loader.made["Call"], n["calls"])
-        self.assertEqual(loader.made["Meeting"], n["meetings"])
+        self.assertEqual(loader.made["Meeting"], n["meetings"] + n["events"])
         self.assertEqual(loader.made["Email"], 2 * n["emails"])
 
     def test_enquiries_end_in_their_stage_having_moved_through_the_ones_before(self):
@@ -368,6 +374,47 @@ class TestLoader(unittest.TestCase):
         client, loader = self.run_load()
         self.assertTrue(client.contains)
         self.assertFalse(seed.Loader(client).search_contains(), "already on: nothing to do")
+
+    def test_every_record_carries_an_original_creation_date_in_the_past(self):
+        client, _ = self.run_load()
+        today = DS["today"]
+        for entity in ("Opportunity", "Task", "Call", "Meeting"):
+            for row in client.rows[entity].values():
+                self.assertTrue(row.get("sfCreatedAt"), f"{entity} {row.get('name')}")
+                self.assertLess(row["sfCreatedAt"][:10], today, f"{entity} {row.get('name')}")
+
+    def test_an_original_date_is_filled_in_where_blank_and_never_replaced(self):
+        client, loader = self.run_load()
+        for entity in ("Opportunity", "Task"):
+            first = next(iter(client.rows[entity].values()))
+            first["sfCreatedAt"] = None
+        keep = next(iter(client.rows["Call"].values()))
+        keep["sfCreatedAt"] = "2020-01-01 09:00:00"
+        loader2 = seed.Loader(client)
+        loader2.prepare(DS)
+        loader2.load(DS)
+        for entity in ("Opportunity", "Task"):
+            self.assertTrue(next(iter(client.rows[entity].values()))["sfCreatedAt"])
+        self.assertEqual(keep["sfCreatedAt"], "2020-01-01 09:00:00")
+
+    def test_presentations_and_bag_drops_are_held_with_firms_and_have_a_type(self):
+        client, _ = self.run_load()
+        kinds = {}
+        for row in client.rows["Meeting"].values():
+            if row.get("parentType") == "Account":
+                kinds[row["meetingType"]] = kinds.get(row["meetingType"], 0) + 1
+        self.assertGreaterEqual(kinds.get("Presentation", 0), 4)
+        self.assertGreaterEqual(kinds.get("Bag Drop", 0), 2)
+        self.assertGreaterEqual(kinds.get("Meeting", 0), 1)
+
+    def test_the_second_region_is_in_the_data_and_the_earlier_draw_is_not_moved(self):
+        pe = [e for e in DS["enquiries"] if e["postcode"].startswith("PE")]
+        ng = [e for e in DS["enquiries"] if e["postcode"].startswith("NG")]
+        self.assertGreaterEqual(len(pe), 5)
+        self.assertGreaterEqual(len(ng), 3)
+        main = DS["enquiries"][:48]
+        self.assertFalse([e for e in main if e["firm"] in seed.data.EXTRA_FIRM_NAMES], "the extra firms are not in the main draw")
+        self.assertEqual(len(DS["enquiries"]), 48 + len(seed.data.EXTRA_ENQUIRIES))
 
     def test_a_second_run_creates_nothing(self):
         client, _ = self.run_load()

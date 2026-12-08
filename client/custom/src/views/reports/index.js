@@ -37,6 +37,8 @@ define('custom:views/reports/index', ['view'], function (Dep) {
 
     return Dep.extend({
 
+        templateContent: '<div class="page-header"><h3>Reports</h3></div><div class="reports" data-name="reports"></div>',
+
         setup: function () {
             this.options = null;
             this.current = null;
@@ -44,9 +46,8 @@ define('custom:views/reports/index', ['view'], function (Dep) {
 
         afterRender: function () {
             var self = this;
-            var el = this.$el.empty();
+            var el = this.$el.find('[data-name=reports]').empty();
 
-            el.append($('<div class="page-header"><h3></h3></div>').find('h3').text('Reports').end());
             this.$msg = $('<div class="alert alert-info" data-name="reportsMessage">').text('Loading the reports…').appendTo(el);
 
             Espo.Ajax.getRequest('Reports/options').then(function (o) {
