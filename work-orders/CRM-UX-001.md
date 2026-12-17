@@ -1,7 +1,7 @@
 WO: CRM-UX-001
 REPO: infosec-estateresearch/CRM
-HOST: TO BE DESIGNATED BY THE PRODUCT OWNER (section 9, E5)
-ROOT: TO BE FIXED BY THE HOST RECORD
+HOST: NONE ELIGIBLE YET: the isolated synthetic-only development environment is to be designated at approval (section 9, E5)
+ROOT: FIXED BY THE HOST RECORD
 BASE: 77820e4e1eb79291d03f8262f1dbada5966f50fb
 BROWSER: yes
 
@@ -11,45 +11,46 @@ BROWSER: yes
 
 | Item | Value |
 |---|---|
-| Version | v0.1 **DRAFT FOR THE ARCHITECT**, 2026-12-17. Not approved, not dispatchable. It is the smallest binding for the two visible increments; it does not touch CRM-COMPLETE-001 (Issue #128, held) |
-| Parent items | Completion backlog Issue #127: P0-01 and P0-05 (refining A01, A02, A03.3, A03.4). #127 is the tracker; it is not this order's approval |
-| Product outcome | The Product Owner can open the running application and review: Estate Research branding with one central, version-controlled stylesheet and frosted output tables; and a meeting form that opens from a Contact with the contact and firm already filled and a short, sensible meeting-type choice |
+| Version | v1.0 **TEXT FOR EXACT-VERSION APPROVAL**, 2026-12-17. Not approved. **Dispatch is held: no eligible environment exists** (section 9). Scope approval is not dispatch approval |
+| Parent items | Completion backlog Issue #127: H1 (beta handover checklist), P0-01 and P0-05, refining A01, A02, A03.3, A03.4. #127 is the tracker; it is not this order's approval. This order leaves CRM-COMPLETE-001 (Issue #128, held) untouched |
+| Product outcome | The Product Owner and later the client's testers see: Estate Research branding from one central version-controlled stylesheet with frosted output tables; and a meeting form that opens from a Contact with Contact, firm and Requestor filled, two meeting modalities, and a separate Presentation marker, with the reports still correct |
+| Product decisions (confirmed by the Product Owner, 17 December 2026, recorded on #127) | **Requestor** is the signed-in employee arranging the meeting, distinct from the Contact and from the Assigned User. **Modalities** are Teams/Zoom Meeting and In Person Meeting, with a **separate Presentation marker** that keeps presentation reporting and history correct. **Typography** is the platform's bundled Inter. **Base** is the frozen stack head, as content only, folded into the single integration candidate later (B01); it carries no inherited assurance |
 | Governing records | `maff0000/foundry@30e6c20e`: work-order contract, build-host governance, project continuity, secure engineering. Project: `PROJECT-INITIATION-MANDATE.md`, `DECISIONS.md` (CRM-D012, CRM-D013, CRM-D053) |
-| Engine | ForgeV2 plugin 0.3.0 at `63b6b8ab`, installed, unmodified, read-only. ForgeV2 `main` is `adb89037`; no release exists and the engine Orchestrator's R2 to R4 and the execution-profile acceptance are outstanding (forgev2 Issue #5, comment 7804929543). Nothing here claims the engine or any profile is accepted |
+| Engine | The engine installed in the designated environment, its exact revision and execution profile recorded at binding (section 9). ForgeV2 `main` is `adb89037` with no release; the engine programme's R2 to R4 and any profile acceptance are outstanding (forgev2 Issue #5, comment 7804929543). **This order does not claim an accepted engine or profile.** Work done under it is **not labelled Forge-delivered**; it is a manually bounded, independently reviewed alternative under the Product Owner's one-order exception |
 | Assignment | The Orchestrator dispatches one fresh Project Lead. Roles: Engineer, Auditor, Tester, DevSecOps. The Orchestrator does no engineering under this order |
 
-**Provenance (binding for every reviewer).** The content source is not Forge-delivered and not independently assured (it includes direct Orchestrator work). This order's own change is the first part that is assured. The deployed development runtime was verified equal, for `custom/` and `client/custom/`, to the tree of the base on 2026-12-17.
+**Provenance (binding for every reviewer).** The base is not Forge-delivered and not independently assured (it includes direct Orchestrator work). This order's own change is the first part that is independently reviewed. The deployed development runtime was verified equal, for `custom/` and `client/custom/`, to the tree of the base on 2026-12-17.
 
 ## 2. Repository and workspace
 
 | Item | Value |
 |---|---|
-| Base | `dev/crm-outlook-001-plan` at `77820e4e1eb79291d03f8262f1dbada5966f50fb`. It is the only tree that contains the Meeting, Reports and label work this order changes. `main` (`86ac0216`) does not. The order is therefore a stacked increment; folding it into the single integration candidate is backlog item B01, after this order and after Architect approval |
-| Branch | `forge/CRM-UX-001`, created by the engine. The base branch receives no commit while this order is open |
+| Base | `dev/crm-outlook-001-plan` at `77820e4e1eb79291d03f8262f1dbada5966f50fb`, the only tree that contains the Meeting, Reports and label work this order changes (`main` `86ac0216` does not). It receives no commit while this order is open |
+| Branch | `forge/CRM-UX-001`, in the designated environment only |
 | Platform reference | The pinned EspoCRM 10.0.12 tree (`application/`, `vendor/`, `client/`), extracted by the operator, read-only, outside the repository. Every platform name, key and signature is cited from it |
-| Protected | The ForgeV2 and Foundry installations; every other order; the runtime and data of the evaluation and beta stacks; `main` |
+| Protected | The ForgeV2 and Foundry installations; the framework verification environment (**not used, not disturbed**); every other order; the evaluation and beta stacks and their data; `main`; every credential not needed by the order |
 
 ## 3. Outcome and required behaviour
 
-**Reuse native EspoCRM mechanisms and the existing implementation. No core edit, no per-record decorative colour, no scattered inline style, no new service.**
+**Reuse native EspoCRM mechanisms and the existing implementation. No core edit, no per-record decorative colour, no scattered inline style, no new service, no new infrastructure.**
 
 **Part 1: theme (P0-01).**
-1. One stylesheet, `client/custom/css/er-theme.css`, registered through `custom/Espo/Custom/Resources/metadata/app/client.json` `cssList` (verified present in the pinned 10.0.12 code: `Metadata/Builder.php` and `ClientManager.php`). Shared CSS variables at the top (brand colours, spacing, radius, blur, focus ring), then navigation, forms, buttons, panels, list and report tables.
-2. Frosted table containers on the main list, related-list and report outputs: soft translucent fill and `backdrop-filter` inside `@supports`, an opaque fallback when it is not supported, clear row boundaries, text contrast not below WCAG AA, visible keyboard focus, no animation beyond the platform's own. Performance: no filter on rows, only on the container.
-3. Branding: application name, the official logo on the login page and in the header, the favicon, and the browser title, through the platform's supported settings, applied by the existing provisioning script (not by hand). **The platform's required attribution stays visible.** Branded e-mail templates belong to P0-04 and are out of scope.
-4. Assets are copied once into the repository with provenance (section 4) and served locally. No hot-linked image, font or stylesheet, no CDN.
-5. Typography: the platform's bundled Inter, unless the Product Owner supplies font files with a licence that allows self-hosting. The site's own font (`adelle-sans`) is a licensed web-font service kit and is not copied.
-6. Survival: the stylesheet and assets are inside the paths the existing deploy, backup and restore already carry; this is shown by the operator on the disposable stack (C5).
+1. One stylesheet, `client/custom/css/er-theme.css`, registered through `custom/Espo/Custom/Resources/metadata/app/client.json` `cssList` (present in the pinned 10.0.12 code: `Metadata/Builder.php`, `ClientManager.php`). Shared CSS variables at the top (brand colours, spacing, radius, blur, focus ring), then navigation, forms, buttons, panels, list and report tables.
+2. Frosted table containers on the main list, related-list and report outputs: a **solid, readable fill by default**; the translucent fill and `backdrop-filter` blur are an enhancement applied only inside `@supports`; clear row boundaries; text contrast not below WCAG AA in both states; visible keyboard focus; no animation beyond the platform's own; the blur on the container only, never on rows.
+3. Branding: application name, the official logo on the login page and in the header, the favicon and the browser title, through the platform's supported settings applied by the existing provisioning script, not by hand. **The platform's required attribution stays visible.** Branded e-mail templates belong to the first-login order and are out of scope.
+4. Assets are copied once into the repository with provenance (section 4) and served locally. No hot-linked image, font or stylesheet, no CDN. Typography is the bundled Inter; no font is copied from the Estate Research site.
+5. Supported deployment: a clean deploy of the candidate through the existing deploy and provisioning scripts produces the branded state with **no manual step and no drift** (the stylesheet, assets and settings all arrive by the scripts); a second run changes nothing; the assets sit in paths the existing backup and restore already carry (U5).
 
-**Part 2: meetings from a Contact (P0-05).**
-1. When a user schedules a meeting from a Contact's Activities area, the Contact and the Contact's **primary** firm (the branch the Contact is primarily linked to) are filled. A Contact with no primary firm, or with several affiliations and none primary, leaves the firm empty for the user to choose with the normal selector; the form never invents or guesses a firm, and no typed identifiers appear.
-2. **Requestor is not a field in the base or in the platform's Meeting entity** (searched in the base and the platform reference). It is therefore not built from a guess. It is built only after the Product Owner states its meaning and source (decision D1, section 11); until then Part 2 delivers the Contact and firm defaults and records Requestor as open.
-3. The meeting-type choice offers, for a **new** meeting, exactly **Teams/Zoom Meeting** and **In Person Meeting**. Bag Drop and Email are not offered for new meetings. A stored meeting keeps its stored value and its meaning; it still displays, and can be saved unchanged. Nothing is deleted or silently reclassified, and no stored value is rewritten.
-4. Reports keep working: the Reports service reads `meetingType` for the meeting and presentation reports (A03.3, A03.4); the loader contract `load/contract/mapping.json` maps Salesforce values including Bag Drop; the seed data and the documents name the old values. Every consumer found in the base is listed in section 4 and must keep its meaning. How a **Presentation** is recorded for new activity is decision D2 (section 11); the order does not choose it.
+**Part 2: meetings (P0-05).**
+1. **Contact and firm defaults.** When a user schedules a meeting from a Contact's Activities area, the Contact and the Contact's **primary** firm (the branch the Contact is primarily linked to) are filled. A Contact with no primary firm, or several affiliations and none primary, leaves the firm empty for the normal selector; no firm is invented or guessed; no typed identifiers; permitted corrections by the normal selectors.
+2. **Requestor.** A new field on Meeting, a link to User, labelled Requestor, **defaulting on a new meeting to the signed-in user**, editable by the normal selector, audited like the other business fields, distinct from the Contact and from Assigned User (neither is changed by it). Historic meetings and imported ones keep it **empty**: no backfill, no inference from the creator.
+3. **Modalities.** For a **new** meeting the type choice offers exactly **Teams/Zoom Meeting** and **In Person Meeting**, with no invented default. Bag Drop and Email are not offered for new meetings. Legacy stored values stay valid on the server (the loader and the sync write them) and a stored meeting displays and saves unchanged; nothing is deleted or rewritten.
+4. **Presentation marker.** A separate field on Meeting, shown on the form, saying the meeting is a presentation. It is independent of the modality.
+5. **Reports and loader: the narrow scope this order adds.** Today `kindOf` in `Classes/Reports/ReportService.php` returns Meeting for `Meeting` or empty, Presentation for `Presentation`, Bag drop for `Bag Drop`, and **Other meeting for anything else**. Left alone, the two new values would fall into Other meeting. The order requires, and only this: a meeting **is a Presentation** if its stored type is `Presentation` **or** its Presentation marker is set; otherwise a meeting with type `Meeting`, empty, `Teams/Zoom Meeting` or `In Person Meeting` **is a Meeting**; every other classification is unchanged. The same rule applies to the filters and exports of A03.3 and A03.4. The loader contract (`load/contract/mapping.json`, `load/lib/crm_load/mapping.py`) and the field options must agree on the new values, with the loader's existing mapping of Salesforce values unchanged. Nothing else in the reports changes.
 
 ## 4. Fixed inputs
 
-**Brand assets** (public site, read 2026-12-17; local copies to be committed with this table; the site is the only source):
+**Brand assets** (public site, read 2026-12-17; local copies committed with this table; the site is the only source; checksums are operator evidence, and rights to use the marks are the Product Owner's, the owner's own brand, recorded at approval):
 
 | Asset | Source (public URL) | SHA-256 | Size |
 |---|---|---|---|
@@ -58,15 +59,13 @@ BROWSER: yes
 | Horizontal logo, white, retina | `https://www.estateresearch.co.uk/wp-content/uploads/2021/08/retina-logo@2x-1.png` | `616643dee516c13eeb8775931d8ba01bee491ba2e94b56dc49c4689d026afbce` | 880 x 186 |
 | Favicon | `https://www.estateresearch.co.uk/wp-content/uploads/2021/09/ER-favicon-32x32-1.png` | `d86c8a0c9ba10f7bea5a6b083615a6b24bcd8773dbf8ada24235ff8b4f0475b4` | 32 x 32 |
 
-No vector master was found. If the Product Owner has one, it replaces the raster copies.
+No vector master was found; if the Product Owner has one, it replaces the raster copies. **Starting colours** read from the site's stylesheet, confirmed in review: primary purple `#96529a`; header navy `#0c203a`; footer slate `#212934`; accent green `#65bc7b`; accent yellow `#f6d949`; text `#0f0b0f`; text on dark `#f0eef0`; light surface `#ffffff`.
 
-**Colours read from the site's own stylesheet** (starting tokens, confirmed in review): primary purple `#96529a`; header navy `#0c203a`; footer slate `#212934`; accent green `#65bc7b`; accent yellow `#f6d949`; text `#0f0b0f`; text on dark `#f0eef0`; light surface `#ffffff`.
-
-**Consumers of `meetingType` in the base** (each must keep its meaning): `custom/Espo/Custom/Classes/Reports/ReportService.php`, `custom/Espo/Custom/Resources/metadata/entityDefs/Meeting.json`, `.../i18n/en_US/Meeting.json`, `.../layouts/Meeting/detail.json` and `list.json`, `load/contract/mapping.json`, `load/lib/crm_load/mapping.py`, `scripts/seed_dev_dataset.py`, `scripts/dev_dataset_data.py`, `scripts/verify_dev_reports.py`, `docs/ACTIVITIES.md`, `docs/IMPORT.md`, and tests under `tests/unit` and `tests/load`.
+**Consumers of `meetingType` in the base** (each keeps its meaning): `custom/Espo/Custom/Classes/Reports/ReportService.php`, `custom/Espo/Custom/Resources/metadata/entityDefs/Meeting.json`, `.../i18n/en_US/Meeting.json`, `.../layouts/Meeting/detail.json` and `list.json`, `load/contract/mapping.json`, `load/lib/crm_load/mapping.py`, `scripts/seed_dev_dataset.py`, `scripts/dev_dataset_data.py`, `scripts/verify_dev_reports.py`, `docs/ACTIVITIES.md`, `docs/IMPORT.md`, and tests under `tests/unit` and `tests/load`.
 
 ## 5. Delivery boundary
 
-In: Part 1 and Part 2 as above, tests, the runbook for the operator proof, and a candidate branch with a draft pull request. Out: first-login password setup (P0-04), real data and real staff (P0-02, P0-03), any Salesforce, mail or Outlook change, the sync, the reports' logic, any change to stored data, deploy to any running stack, merge, new infrastructure, host, network or firewall change, engine change. The evaluation and beta stacks are not touched by this order; deploying the candidate to the evaluation stack for the Product Owner's review is a separate step needing its own approval (decision D5).
+In: Parts 1 and 2, including the new fields, the narrow report-classification and loader-contract change of Part 2, item 5, the tests, the documentation of the changed behaviour, and the runbook for the runtime proof. Out: first-login password setup (**it needs its own binding**), real data and real staff, any Salesforce, mail or Outlook change, any other report logic, any change to stored data, deployment to any running stack, merge, new infrastructure, any host, network or firewall change, any engine change. **Publication boundary:** the Project Lead pushes nothing. The output is a candidate commit on `forge/CRM-UX-001` in the environment and an evidence export; the Orchestrator transfers them read-only and publishes the candidate branch and a draft pull request only after the Architect's exact review. No merge.
 
 ## 6. Acceptance criteria
 
@@ -74,50 +73,63 @@ In: Part 1 and Part 2 as above, tests, the runbook for the operator proof, and a
 |---|---|---|
 | U1 | One stylesheet is registered through `cssList`; no core file, inline style or per-record colour is added; no external URL appears in any shipped asset or stylesheet | Static test, Auditor reading |
 | U2 | Tokens are defined once; navigation, forms, buttons, panels and tables use them | Test and reading |
-| U3 | Frosted containers have a fallback inside `@supports`; contrast of text on the container meets WCAG AA for the defined tokens | Test (computed contrast), operator screenshots |
-| U4 | Logo, name, favicon and title are the Estate Research ones through supported settings applied by the provisioning script; the platform attribution remains; asset provenance matches section 4 | Test, operator screenshots |
-| U5 | On the disposable stack the stylesheet and assets survive install, upgrade, backup and restore, and rollback | Operator record (C5 route, section 8) |
-| U6 | For a Contact with one primary firm, a meeting opened from its Activities has the Contact and that firm filled; for an independent firm, a branch, a Contact with several affiliations and a primary, a Contact with several and none primary, and a Contact with none, the result matches section 3 Part 2, 1 | Unit tests of the default logic; operator browser journey for both roles |
-| U7 | A new meeting offers exactly the two labels; a stored meeting with a legacy value displays and saves unchanged; no stored value is rewritten | Unit tests; operator journey |
-| U8 | The meeting and presentation reports, their export, and the loader mapping return the same results as at the base for the same data (known-answer tests run before and after) | Unit tests, Auditor comparison |
-| U9 | Existing unit suite passes; no existing assertion is weakened; every changed test line is listed | Tester |
-| U10 | Representative screens (login, Home, firms, contacts, enquiries, groups, activities, calendar, reports, Admin) are captured before and after on the disposable stack, for the Product Owner's review | Operator screenshots |
+| U3 | Frosted containers are solid by default; blur and translucency apply only inside `@supports`; text contrast meets WCAG AA for the defined tokens in both states | Test (computed contrast), runtime screenshots |
+| U4 | Logo, name, favicon and title are the Estate Research ones through supported settings applied by the provisioning script; the platform attribution remains; asset provenance matches section 4 | Test, runtime screenshots |
+| U5 | A clean deploy through the existing scripts yields the branded state with no manual step; a rerun changes nothing; the stylesheet and assets survive backup and restore and a rollback to the previous version | Runtime record (section 8) |
+| U6 | For one primary firm, an independent firm, a branch, several affiliations with a primary, several with none primary, and no firm, the Contact and firm defaults match Part 2, item 1, for the Administrator and the User role | Unit tests of the default logic; runtime journey |
+| U7 | A new meeting has Requestor set to the signed-in user, changeable, and neither the Contact nor Assigned User changes with it; imported and historic meetings keep it empty and are not backfilled | Unit tests; runtime journey |
+| U8 | A new meeting offers exactly the two modalities and a separate Presentation marker; a stored meeting with any legacy value displays and saves unchanged; no stored value is rewritten | Unit tests; runtime journey |
+| U9 | **Legacy parity:** for the same stored data, the meeting and presentation reports, their filters and their export return exactly the results the base returns. **New records:** known-answer tests show a meeting with either new modality counted as a Meeting, a meeting with the marker counted as a Presentation under both booked and event date bases, and neither falling into Other meeting | Known-answer tests before and after; Auditor comparison |
+| U10 | The loader contract and field options agree; existing loader mappings are unchanged | Existing and new load tests |
+| U11 | The existing unit suite passes; no assertion is weakened; every changed test line is listed | Tester |
+| U12 | Representative screens (login, Home, firms, contacts, enquiries, groups, activities, calendar, reports, Admin) are captured before and after for the Product Owner's review | Runtime screenshots |
 
-## 7. Verification by role, budget and stop conditions
+## 7. Verification by role, sequence, budget and stop conditions
 
-Engineer: construction, tests for every criterion executable without a runtime, the runbook for the operator proof. Auditor: conformance to this order and section 5, no weakened assertion, requirements reading. Tester: runs what the sandbox can; browser and live behaviour is reported `inconclusive`, never passed (CRM-D013). DevSecOps: no new route; output encoding in any client code; no secret or external URL in assets; dependency and licence check of every asset. Each reviewer reports each area as assessed, partly assessed or not assessed; **not assessed is not PASS**. Each verdict names the candidate commit; any Engineer change after a PASS restarts the reviewers on the changed commit.
+**Independent role sequence, on one candidate commit:** Engineer builds and tests what the sandbox can; the **runtime reviewer** (section 8) runs the early runtime check once on the first Engineer commit; the Engineer corrects; the Auditor, the Tester and DevSecOps then each review the same unchanged commit. Any Engineer change after a PASS restarts the reviewers on the changed commit. Each verdict names the candidate commit.
+
+Auditor: conformance to this order and section 5, no weakened assertion, requirements reading, the U9 comparison reproduced independently. Tester: runs what the sandbox can, with mutations showing the new tests fail when a control is removed; browser and live behaviour is reported `inconclusive`, never passed (CRM-D013), which is an intermediate result and never final acceptance. DevSecOps: no new route; output encoding in client code; the new User link under the existing access rules; no secret or external URL in assets; dependency and licence check of every asset. Each reviewer reports each area as assessed, partly assessed or not assessed; **not assessed is not PASS**.
 
 Budget: at most **3** executions each for Engineer, Auditor, Tester and DevSecOps (CRM-D053); counters held by the Project Lead, never reset; this order starts at zero. A corrective successor needs a separate approved order, at most 4 per role across both. BLOCKED and escalated on: an exhausted budget, a failed gate, a change outside section 5, an unsafe or unavailable test route. Nothing is bypassed or relocated.
 
-## 8. Operator proof (no specialist executions)
+## 8. Runtime proof (no specialist executions)
 
-The specialists have no Docker, network or browser. U5, U6, U7 and U10 are proven on the **existing** disposable stack (`scripts/browser_assurance.py`, its own Compose project and network, synthetic data only), run by a **named operator** on the **designated host** against the unchanged candidate, with the existing isolation and inventory checks and a free-disk floor of 50 GB. No new infrastructure, host service, network, firewall or account. The mutating runners that refuse without `ERM_ALLOW_DEV_POLLUTION=PO-APPROVED` are not run against the evaluation stack, and this order does not set that variable.
+The specialists have no Docker, network or browser. U5 to U8 and U12 are proven on the existing disposable stack (`scripts/browser_assurance.py`: its own Compose project and network, synthetic data only, no published database port), run by a **runtime reviewer named in the approval** in the **designated environment**, on the unchanged candidate, with the existing isolation and inventory checks. The environment must itself provide Docker Compose, a browser the journeys can drive, the pinned images already present or obtainable by an already authorised route, and at least 50 GB free; if it cannot, section 9 E5 fails. The mutating runners that refuse without `ERM_ALLOW_DEV_POLLUTION=PO-APPROVED` are never run against the evaluation stack, and this order does not set that variable. The runtime reviewer is not the Engineer, and the Orchestrator does not run it.
 
-## 9. Entry gates
+## 9. Entry gates and the environment record
 
 | Gate | Requirement | State when written |
 |---|---|---|
-| E1 | Exact-version Architect approval of this path at a named commit, with SHA-256, and the decisions of section 11 | pending |
-| **E4** | ForgeV2 execution-profile acceptance for the profile used, or an explicit, bounded, Product Owner-signed exception for this order alone with the compensating controls of section 11 D3 | **FAILED: acceptance outstanding** (forgev2 Issue #5). No exception exists yet |
-| **E5** | An approved host record designates the host for `develop`, `build` and `test` for this project; the Project Lead verifies identity on the executing machine | **FAILED: the draft record is unapproved** |
-| E6 | Route, ownership, no overlap with the engine or Foundry installations; Project Lead not in the `docker` group | partly observed |
-| E7 | No other open ledger or Project Lead session for this project; no overlap with the engine Orchestrator's active run | to verify at dispatch |
-| E8 | Operator named; platform reference built, digests recorded; capacity recorded | **pending: no person is named in any record** |
+| E1 | Exact-version Architect approval of this path at a named commit, with SHA-256 | pending |
+| **E4** | **Environment verified** as an already authorised, separately isolated, synthetic-only development environment: no customer or live data, no unrelated secrets or workloads, no host mounts, no privileged access to the underlying host; actual execution profile and engine revision recorded; enforceable boundaries observed, not assumed; the Product Owner has recorded the exact residual risk of the one-order exception for that profile | **FAILED: no eligible environment is established** (below) |
+| **E5** | An approved host record designates that environment for `develop`, `build` and `test` for this project; the Project Lead verifies identity on the executing machine; capacity for section 8 recorded | **FAILED: nothing to designate.** The draft record for the shared development host is unapproved and is **not** a candidate (below) |
+| E6 | Route, ownership, no overlap with the engine or Foundry installations | not verifiable until E4 |
+| E7 | No other open ledger or Project Lead session for this project; no overlap with the engine programme's active run | to verify at dispatch |
+| E8 | Runtime reviewer named; platform reference built, digests recorded | **pending: no person is named in any record** |
 | E9 | The order given to the Project Lead is read-only and byte-identical to the approved file | at dispatch |
-| E10 | Observability and codebase intelligence | operations manifest `missing`, codebase intelligence `unassessed`; this order adds no operable behaviour needing a signal; the Architect's existing limit (end of batch or before release) applies, no extension assumed |
+| E10 | Operations manifest `missing`; codebase intelligence `unassessed`. The earlier deferral covered CRM-COMPLETE-001 only and is not carried here; this order adds no operable behaviour that needs a new signal, and nothing is installed. The Architect decides applicability | recorded |
+
+**Environment and profile record (to be completed at approval; no value is assumed).**
+
+| Item | Value |
+|---|---|
+| Actual profile | **Not established.** The one verified root-profile environment belongs to the engine programme and is excluded (not used, not disturbed). Known residuals of any root profile there, carried into this order if it is ever designated: the shared Claude configuration written by specialist runs (release-blocking for root-profile assurance, forgev2 Issue #5, comment 7549315579), a live session token held in the environment, and no engine release |
+| Authorised host | **None.** The shared development host is excluded: it runs the beta stack and other applications, and no root agent runs there |
+| Runtime reviewer | **Not named** |
+| Role sequence | As section 7 |
+| Publication boundary | As section 5 |
+| Remaining residual risk | To be stated by the Product Owner at approval for the designated environment; at minimum the residuals above and that sandbox containment is not engine-accepted |
 
 ## 10. Communications and completion
 
-Progress and escalation on a new Issue for this order, linked from #127 and the continuity Issue #129. Completion report: outcome, changed paths, base and candidate commits, U1 to U10 results, the three verdicts and the candidate each assessed, per-area coverage, execution counts, evidence, deviations, limitations, open questions. Output: a candidate branch and a draft pull request. The Orchestrator records state in #129 and updates #127 from evidence; it ticks nothing that awaits the Product Owner.
+Progress and escalation on a new Issue for this order, linked from #127 and the continuity Issue #129, opened at approval. Completion report: outcome, changed paths, base and candidate commits, U1 to U12 results, the three verdicts and the candidate each assessed, per-area coverage, execution counts, evidence, deviations, limitations, open questions. The Orchestrator records state in #129 and updates #127 from evidence; it ticks nothing that awaits the Product Owner. Deployment of the accepted candidate to the evaluation stack is a separate step: exact candidate acceptance, verified backup and rollback, a named authorised operator and deployment authority.
 
 ## 11. Decisions the approval must state
 
-- **D1 (Product Owner): what is "Requestor"** and where its value comes from (for example the Contact who asked for the meeting, a person at the firm, or a new field). Until stated, it is not built.
-- **D2 (Product Owner): how a Presentation is recorded for new activity** once the selector offers only two labels, given that the reports separate presentations from meetings. Options for the Product Owner: keep Presentation as a third choice; or record it as a separate marker on a meeting; or retire it for new activity and report only history. The Orchestrator recommends nothing here: it changes what the reports mean.
-- **D3 (Product Owner, with the Architect): the engine route.** There is no existing approved compatible route (E4 failed, no release, acceptance outstanding). The one alternative offered: a Project Lead-led, independently reviewed run of this order **only**, under a bounded, signed exception to the stop rule, with these compensating controls: the installed engine unmodified; the Project Lead non-root and outside the `docker` group; synthetic-only repository, no secret in the worktree (verified read-only before dispatch); no network, deploy or runtime access for any specialist; pre- and post-run integrity check of the protected paths; this order's budget; independent Auditor, Tester and DevSecOps verdicts on the same unchanged candidate; no claim that the profile is accepted. **The residual risk accepted by the exception is that sandbox containment is not proven**, so a specialist session could in principle read whatever the Project Lead's account can read on the executing machine. If that risk is not accepted, the order waits for engine acceptance, and no date is known.
-- **D4 (Product Owner): the host.** Approve the draft host record for the development host as the interim designation for `develop`, `build` and `test` of this order, or designate another. The Architect's 7524043708 prefers a dedicated environment once it exists; none is provisioned, so waiting for it is the alternative to D4, with no date.
-- **D5 (Architect, Product Owner): the operator** by name, and approval of section 8 as the bounded disposable test route; and whether the candidate is deployed to the evaluation stack for review (a separate approval and a recorded backup first).
-- **D6 (Architect): the base.** Approval of the stacked base in section 2 and of the later fold-in through B01.
-- **D7 (Product Owner): typography.** Bundled Inter, or supply licensed font files.
+1. Approval of this exact text.
+2. **The environment.** Designate an already authorised, separately isolated synthetic-only environment that passes E4 and E5 (host record version approved by the Product Owner), or keep execution held pending the existing engine programme. The Orchestrator proposes no new infrastructure.
+3. The Product Owner's recorded residual risk for that environment and profile (the one-order exception), with the engine's status stated as it is.
+4. The runtime reviewer, by name.
+5. The applicability of E10.
 
-**Not decided here and not needed to dispatch Part 1:** D1 and D2 gate only the meeting-type and Requestor parts. If they are open at dispatch, Part 1 and the Contact and firm defaults proceed, and the rest is reported open, not guessed.
+**Held, not needed to approve this text:** the first-login password setup, which needs its own binding and a safe mail route; real data and staff; deployment for review.
